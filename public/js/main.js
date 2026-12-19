@@ -194,6 +194,50 @@ function currentInput() {
 const ray = new THREE.Raycaster();
 ray.far = 120;
 const decals = [];
+const holeTexture = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(8,8,8,0.95)');
+  grad.addColorStop(0.35, 'rgba(20,18,16,0.85)');
+  grad.addColorStop(0.7, 'rgba(40,36,30,0.35)');
+  grad.addColorStop(1, 'rgba(40,36,30,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = 'rgba(15,13,11,0.55)';
+  g.lineWidth = 1.4;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+    const len = 14 + Math.random() * 14;
+    g.beginPath();
+    g.moveTo(32, 32);
+    g.lineTo(32 + Math.cos(a) * len, 32 + Math.sin(a) * len);
+    g.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+})();
+const holeGeometry = new THREE.CircleGeometry(0.06, 14);
+const holeMaterial = new THREE.MeshBasicMaterial({
+  map: holeTexture, transparent: true, depthWrite: false,
+  polygonOffset: true, polygonOffsetFactor: -2,
+});
+function addBulletHole(point, normal) {
+  const m = new THREE.Mesh(holeGeometry, holeMaterial);
+  const n = new THREE.Vector3(normal.x, normal.y, normal.z).normalize();
+  m.position.set(point.x, point.y, point.z).addScaledVector(n, 0.012);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+  m.rotateZ(Math.random() * Math.PI * 2);
+  const scale = 0.8 + Math.random() * 0.7;
+  m.scale.set(scale, scale, 1);
+  m.renderOrder = 2;
+  scene.add(m);
+  decals.push(m);
+  if (decals.length > 300) {
+    const o = decals.shift();
+    scene.remove(o);
+  }
+}
 
 function startReload() {
   if (mode === 'online') { reloadPressed = true; return; }
@@ -233,20 +277,8 @@ function shoot() {
       } else if (en) {
         hitEnemy(en, hit.object.userData.head, w.dmg);
       } else {
-        const d = new THREE.Mesh(
-          new THREE.SphereGeometry(0.05, 6, 6),
-          new THREE.MeshBasicMaterial({ color: 0x1a1a1a }),
-        );
         const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-        d.position.copy(hit.point).addScaledVector(n, 0.02);
-        scene.add(d);
-        decals.push(d);
-        if (decals.length > 40) {
-          const o = decals.shift();
-          scene.remove(o);
-          o.geometry.dispose();
-          o.material.dispose();
-        }
+        addBulletHole(hit.point, n);
       }
     }
   }
@@ -601,7 +633,12 @@ net.on('event', ({ event }) => {
   switch (event.type) {
     case 'shot': {
       const mine = event.shooterId === net.you?.id;
-      for (const end of event.endpoints) addTracer(event.origin, end);
+      for (const end of event.endpoints) {
+        addTracer(event.origin, end);
+        if (end.kind === 'wall' || end.kind === 'floor') {
+          addBulletHole(end, { x: end.nx ?? 0, y: end.ny ?? 1, z: end.nz ?? 0 });
+        }
+      }
       const dist = Math.hypot(event.origin.x - P.x, event.origin.z - P.z);
       audio.shot(mine ? 0.3 : Math.max(0.02, 0.3 - dist * 0.008));
       if (mine) {

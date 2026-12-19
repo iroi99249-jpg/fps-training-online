@@ -162,6 +162,7 @@ export class RoomGame {
       (1 - player.input.ads * 0.6) * 0.7; // NDC spread -> approx radians
     // Rewind targets by half RTT + interpolation delay, capped at 200ms.
     const rewindT = this.time - Math.min(0.2, player.input.rttMs / 2000 + 0.1);
+    const range = ONLINE_RANGE[player.weapon];
     const endpoints = [];
     for (let i = 0; i < w.pel; i++) {
       const yaw = st.yaw + (this.rng() - 0.5) * spread;
@@ -171,11 +172,11 @@ export class RoomGame {
         y: Math.sin(pitch),
         z: -Math.cos(yaw) * Math.cos(pitch),
       };
-      let bestT = 120;
+      let bestT = range.maxRange;
       let bestHit = null;
       for (const b of BOXES) {
         const t = rayHitAabb(origin, dir, b);
-        if (t !== null && t < bestT) { bestT = t; bestHit = { kind: 'wall' }; }
+        if (t !== null && t < bestT) { bestT = t; bestHit = { kind: 'wall', box: b }; }
       }
       if (dir.y < -1e-9) {
         const t = -origin.y / dir.y;
@@ -196,11 +197,25 @@ export class RoomGame {
           }
         }
       }
-      endpoints.push({
+      const end = {
         x: round(origin.x + dir.x * bestT),
         y: round(origin.y + dir.y * bestT),
         z: round(origin.z + dir.z * bestT),
-      });
+        kind: bestHit?.kind ?? 'none',
+      };
+      if (bestHit?.kind === 'floor') {
+        end.nx = 0; end.ny = 1; end.nz = 0;
+      } else if (bestHit?.kind === 'wall') {
+        // Surface normal = closest face plane of the hit box.
+        const b = bestHit.box;
+        const faces = [
+          [Math.abs(end.x - b.minx), -1, 0, 0], [Math.abs(end.x - b.maxx), 1, 0, 0],
+          [Math.abs(end.y - b.miny), 0, -1, 0], [Math.abs(end.y - b.maxy), 0, 1, 0],
+          [Math.abs(end.z - b.minz), 0, 0, -1], [Math.abs(end.z - b.maxz), 0, 0, 1],
+        ].sort((a, c) => a[0] - c[0])[0];
+        end.nx = faces[1]; end.ny = faces[2]; end.nz = faces[3];
+      }
+      endpoints.push(end);
       if (bestHit?.kind === 'player') {
         this.applyDamage(id, player, bestHit.targetId, bestHit.target, player.weapon, bestHit.zone, bestT);
       }

@@ -247,8 +247,8 @@ test('ws: shooting syncs shot/kill events and HP', async () => {
 test('shotgun pellets do not reach beyond 18m', () => {
   const { game, a, b } = duel();
   a.weapon = 2;
-  a.state.x = 15; a.state.z = 15;
-  b.state.x = 15; b.state.z = -10; // 25m away
+  a.state.x = 17; a.state.z = 15;
+  b.state.x = 17; b.state.z = -10; // 25m away, clear lane
   fire(game, 'a', 1, { weapon: 2 });
   assert.equal(b.hp, 100);
 });
@@ -270,4 +270,13 @@ test('online fire intervals: pistol can fire again after 0.2s', () => {
   for (let i = 0; i < 13; i++) game.tick(); // ~0.217s
   fire(game, 'a', 20, { weapon: 1, pitch: -0.05 });
   assert.ok(b.hp < hpAfterFirst, `hp ${hpAfterFirst} -> ${b.hp}`);
+});
+
+test('shot endpoints carry surface kind and normal for bullet holes', () => {
+  const { game, b } = duel();
+  b.state.x = 10; // out of the line of fire
+  fire(game, 'a', 1, { pitch: 0.02 }); // over the cover, into the far wall
+  const shot = game.drainEvents().map((e) => e.event).find((e) => e.type === 'shot');
+  assert.equal(shot.endpoints[0].kind, 'wall');
+  assert.equal(shot.endpoints[0].nz, 1);
 });
