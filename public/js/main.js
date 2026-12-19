@@ -71,8 +71,12 @@ let timeLeft = 0;
 let onlineAlive = true;
 let onlineReloading = false;
 const tracers = [];
-let inputSendT = 0;
-const predHistory = []; // {seq,x,y,z} for reconciliation
+let tickAcc = 0;
+const inputBuffer = []; // unacked inputs {seq, input} for replay reconciliation
+let hasSpawned = false;
+let wasAlive = true;
+const renderPrev = { x: 0, y: 0, z: 15 }; // previous tick position for render interpolation
+const smoothOffset = { x: 0, y: 0, z: 0 }; // residual correction, decayed into the camera
 
 let sens = 1;
 try {
@@ -449,6 +453,10 @@ function updHands(p) {
 /* ---- online (PHASE 4: movement sync) ---- */
 function enterOnline() {
   mode = 'online';
+  inputBuffer.length = 0;
+  tickAcc = 0;
+  hasSpawned = false;
+  wasAlive = true;
   over = false;
   hp = PLAYER.maxHp;
   enemies.slice().forEach(rmEnemy);
@@ -496,23 +504,42 @@ net.on('snapshot', (snap) => {
   $('deathOv').style.display = me.alive ? 'none' : 'flex';
   if (!me.alive) $('deathInfo').textContent = 'リスポーンまで ' + me.respawnIn.toFixed(1) + ' 秒';
   hud();
-  const hist = predHistory.find((h) => h.seq === snap.ack);
-  if (hist) {
-    const dx = me.x - hist.x, dy = me.y - hist.y, dz = me.z - hist.z;
-    const err = Math.hypot(dx, dy, dz);
-    if (err > 3) {
-      P.x = me.x; P.y = me.y; P.z = me.z;
-      P.vx = me.vx; P.vy = me.vy; P.vz = me.vz;
-    } else if (err > 0.05) {
-      P.x += dx; P.y += dy; P.z += dz;
-    }
-  } else if (predHistory.length === 0) {
-    // First snapshot: adopt spawn position.
+  // Reconciliation by replay: rewind to the authoritative state, then
+  // re-apply every input the server has not acked yet. This keeps the
+  // predicted position continuous instead of snapping on each snapshot.
+  const justRespawned = me.alive && !wasAlive;
+  wasAlive = me.alive;
+  if (!hasSpawned || justRespawned) {
     P.x = me.x; P.y = me.y; P.z = me.z;
-    P.yaw = me.yaw; P.pitch = me.pitch;
-    P.vx = P.vy = P.vz = 0;
+    P.vx = me.vx; P.vy = me.vy; P.vz = me.vz;
+    if (!hasSpawned) { P.yaw = me.yaw; P.pitch = me.pitch; }
+    renderPrev.x = P.x; renderPrev.y = P.y; renderPrev.z = P.z;
+    inputBuffer.length = 0;
+    hasSpawned = true;
+  } else if (me.alive && snap.ack >= 0) {
+    const localYaw = P.yaw, localPitch = P.pitch;
+    const beforeX = P.x, beforeY = P.y, beforeZ = P.z;
+    P.x = me.x; P.y = me.y; P.z = me.z;
+    P.vx = me.vx; P.vy = me.vy; P.vz = me.vz;
+    P.ground = me.ground;
+    for (const entry of inputBuffer) {
+      if (entry.seq <= snap.ack) continue;
+      P.yaw = entry.input.yaw;
+      stepPlayer(P, entry.input, 1 / 120, boxes);
+      stepPlayer(P, entry.input, 1 / 120, boxes);
+    }
+    P.yaw = localYaw;
+    P.pitch = localPitch;
+    // Hide the residual correction by decaying it into the camera
+    // instead of snapping the view on every snapshot.
+    const ox = beforeX - P.x, oy = beforeY - P.y, oz = beforeZ - P.z;
+    if (Math.hypot(ox, oy, oz) < 1.5) {
+      smoothOffset.x = ox; smoothOffset.y = oy; smoothOffset.z = oz;
+    } else {
+      smoothOffset.x = smoothOffset.y = smoothOffset.z = 0;
+    }
+    while (inputBuffer.length && inputBuffer[0].seq <= snap.ack) inputBuffer.shift();
   }
-  while (predHistory.length && predHistory[0].seq <= snap.ack) predHistory.shift();
 });
 
 function renderScoreboard(el, players) {
@@ -612,7 +639,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
-  if (locked || mode === 'online') {
+  if (locked && mode !== 'online') {
     let rem = dt;
     while (rem > 1e-6) {
       const s = Math.min(rem, 1 / 120);
@@ -621,14 +648,25 @@ function frame(now) {
     }
   }
   if (mode === 'online') {
-    inputSendT -= dt;
-    if (inputSendT <= 0) {
-      inputSendT = 1 / 30;
+    // Fixed 60Hz ticks, identical to the server: one input packet per
+    // tick, predicted locally, replayed on snapshot reconciliation.
+    tickAcc = Math.min(tickAcc + dt, 0.25);
+    while (tickAcc >= 1 / 60) {
+      tickAcc -= 1 / 60;
+      renderPrev.x = P.x; renderPrev.y = P.y; renderPrev.z = P.z;
       const input = currentInput();
-      predHistory.push({ seq: input.seq, x: P.x, y: P.y, z: P.z });
-      if (predHistory.length > 120) predHistory.shift();
+      inputBuffer.push({ seq: input.seq, input });
+      if (inputBuffer.length > 240) inputBuffer.shift();
       net.sendInput(input);
       reloadPressed = false;
+      simT += 1 / 60;
+      cd = Math.max(0, cd - 1 / 60);
+      heat = Math.max(0, heat - 1.5 / 60);
+      swStep(1 / 60);
+      if (onlineAlive) {
+        stepPlayer(P, input, 1 / 120, boxes);
+        stepPlayer(P, input, 1 / 120, boxes);
+      }
     }
     remotes.update(dt);
   }
@@ -703,7 +741,18 @@ function frame(now) {
   $('go').style.display = over ? 'flex' : 'none';
   hudT -= dt;
   if (hudT <= 0) { hud(); hudT = 0.25; }
-  camera.position.set(P.x, P.y + PLAYER.eye, P.z);
+  if (mode === 'online') {
+    const alpha = Math.max(0, Math.min(1, tickAcc / (1 / 60)));
+    const decay = Math.exp(-dt * 14);
+    smoothOffset.x *= decay; smoothOffset.y *= decay; smoothOffset.z *= decay;
+    camera.position.set(
+      renderPrev.x + (P.x - renderPrev.x) * alpha + smoothOffset.x,
+      renderPrev.y + (P.y - renderPrev.y) * alpha + PLAYER.eye + smoothOffset.y,
+      renderPrev.z + (P.z - renderPrev.z) * alpha + smoothOffset.z,
+    );
+  } else {
+    camera.position.set(P.x, P.y + PLAYER.eye, P.z);
+  }
   camera.rotation.set(P.pitch, P.yaw, 0);
   renderer.autoClear = false;
   renderer.clear();
