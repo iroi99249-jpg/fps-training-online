@@ -133,15 +133,77 @@ $('vs').addEventListener('input', (e) => {
   applySettings();
 });
 applySettings();
+
+// Keybinds (persisted). Click a bind button, then press a key.
+const BIND_ACTIONS = [
+  ['forward', '前進'], ['back', '後退'], ['left', '左移動'], ['right', '右移動'],
+  ['jump', 'ジャンプ'], ['crouch', 'しゃがみ／スライド'], ['sprint', 'ダッシュ'],
+  ['reload', 'リロード'], ['weapon1', '武器1'], ['weapon2', '武器2'], ['weapon3', '武器3'],
+];
+const binds = {
+  forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
+  jump: 'Space', crouch: 'ControlLeft', sprint: 'ShiftLeft',
+  reload: 'KeyR', weapon1: 'Digit1', weapon2: 'Digit2', weapon3: 'Digit3',
+};
+try {
+  const saved = JSON.parse(localStorage.getItem('binds') ?? '{}');
+  for (const [action] of BIND_ACTIONS) {
+    if (typeof saved[action] === 'string') binds[action] = saved[action];
+  }
+} catch (e) { /* storage unavailable */ }
+let capturingBind = null;
+function keyLabel(code) {
+  return code.replace(/^Key/, '').replace(/^Digit/, '').replace('ControlLeft', 'Ctrl')
+    .replace('ShiftLeft', 'Shift').replace('Space', 'Space');
+}
+function renderBinds() {
+  const list = $('bindList');
+  list.replaceChildren();
+  for (const [action, label] of BIND_ACTIONS) {
+    const row = document.createElement('div');
+    const btn = document.createElement('button');
+    btn.textContent = capturingBind === action ? 'キーを押して…' : keyLabel(binds[action]);
+    btn.style.cssText = 'min-width:90px;margin-left:10px;background:#2a2d33;color:#fff;border:1px solid #888;border-radius:6px;padding:2px 10px;cursor:pointer';
+    btn.addEventListener('click', () => { capturingBind = action; renderBinds(); });
+    const span = document.createElement('span');
+    span.textContent = label;
+    row.append(span, btn);
+    list.append(row);
+  }
+}
+renderBinds();
+
+// Mouse wheel: tap-strafe (Apex style lurch) or weapon switch.
+let wheelMode = 'strafe';
+try {
+  const saved = localStorage.getItem('wheelMode');
+  if (saved === 'strafe' || saved === 'weapon') wheelMode = saved;
+} catch (e) { /* storage unavailable */ }
+$('wheelMode').value = wheelMode;
+$('wheelMode').addEventListener('change', (e) => {
+  wheelMode = e.target.value;
+  try { localStorage.setItem('wheelMode', wheelMode); } catch (err) { /* ignore */ }
+});
+let lurchT = 0; // tap-strafe forward input window
 $('set').addEventListener('click', (e) => e.stopPropagation());
 
 /* ---- input ---- */
 addEventListener('keydown', (e) => {
+  if (capturingBind) {
+    e.preventDefault();
+    if (e.code !== 'Escape') {
+      binds[capturingBind] = e.code;
+      try { localStorage.setItem('binds', JSON.stringify(binds)); } catch (err) { /* ignore */ }
+    }
+    capturingBind = null;
+    renderBinds();
+    return;
+  }
   keys[e.code] = true;
   if (e.code === 'Escape' && mode === 'online' && !locked) {
     try { renderer.domElement.requestPointerLock(); } catch (err) { /* ignore */ }
   }
-  if (e.code === 'KeyR') startReload();
+  if (e.code === binds.reload) startReload();
   if (e.code === 'Tab') {
     e.preventDefault();
     if (mode === 'online' && lastSnapshot) {
@@ -150,9 +212,9 @@ addEventListener('keydown', (e) => {
     }
   }
   if (e.code === 'KeyT') { shots = hits = score = 0; hud(); }
-  if (e.code === 'Digit1') sw(0);
-  if (e.code === 'Digit2') sw(1);
-  if (e.code === 'Digit3') sw(2);
+  if (e.code === binds.weapon1) sw(0);
+  if (e.code === binds.weapon2) sw(1);
+  if (e.code === binds.weapon3) sw(2);
   if (e.code === 'Comma') setSens(sens - 0.1);
   if (e.code === 'Period') setSens(sens + 0.1);
   if (e.code === 'KeyG' && locked && mode !== 'online') setMode(over || mode === 'range' ? 'wave' : 'range');
@@ -161,7 +223,16 @@ addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (e.code === 'Tab') $('scoreOv').style.display = 'none';
 });
-addEventListener('wheel', (e) => { if (locked) sw((wi + (e.deltaY > 0 ? 1 : 2)) % 3); });
+addEventListener('wheel', (e) => {
+  if (!locked) return;
+  if (wheelMode === 'strafe') {
+    // Apex tap-strafe: each wheel tick pulses forward input, so
+    // flicking the mouse while scrolling lurches you sideways.
+    lurchT = 0.14;
+  } else {
+    sw((wi + (e.deltaY > 0 ? 1 : 2)) % 3);
+  }
+});
 addEventListener('mousedown', (e) => {
   if (locked && e.button === 2) mouseR = true;
   if (locked && e.button === 0) { mouse = true; fireReq = 0.15; }
@@ -212,11 +283,11 @@ document.addEventListener('pointerlockerror', () => {
 function currentInput() {
   return {
     seq: inputSeq++,
-    f: locked ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0,
-    r: locked ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0,
-    sprint: locked && !!keys.ShiftLeft,
-    jump: locked && !!keys.Space,
-    crouch: locked && !!(keys.ControlLeft || keys.KeyC),
+    f: locked ? (lurchT > 0 ? 1 : (keys[binds.forward] ? 1 : 0) - (keys[binds.back] ? 1 : 0)) : 0,
+    r: locked ? (keys[binds.right] ? 1 : 0) - (keys[binds.left] ? 1 : 0) : 0,
+    sprint: locked && !!keys[binds.sprint],
+    jump: locked && !!keys[binds.jump],
+    crouch: locked && !!(keys[binds.crouch] || keys.KeyC),
     ads: adsT,
     yaw: P.yaw,
     pitch: P.pitch,
@@ -805,6 +876,7 @@ function frame(now) {
     }
   }
   if (mode === 'online' && reload > 0) reload = Math.max(0, reload - dt);
+  lurchT = Math.max(0, lurchT - dt);
   toastT = Math.max(0, toastT - dt);
   if (toastT === 0) $('toast').style.opacity = 0;
   kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6][wi]);
