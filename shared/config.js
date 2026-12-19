@@ -19,9 +19,9 @@ export const PLAYER = {
 // pel: pellets per shot / spr: spread / dmg: damage per pellet
 // rec: recoil pitch / draw: draw seconds / kick: viewmodel kick
 export const WEAPONS = [
-  { name: 'ライフル', mag: 30, cd: 0.1, rl: 1.2, pel: 1, spr: 0.006, dmg: 34, auto: true, rec: 0.006, draw: 0.45, kick: 0.035 },
-  { name: 'ピストル', mag: 12, cd: 0.25, rl: 0.9, pel: 1, spr: 0.003, dmg: 50, auto: false, rec: 0.012, draw: 0.3, kick: 0.06 },
-  { name: 'ショットガン', mag: 6, cd: 0.8, rl: 2.2, pel: 8, spr: 0.16, dmg: 15, auto: false, rec: 0.03, draw: 0.6, kick: 0.14 },
+  { name: 'ライフル', mag: 30, cd: 0.1, rl: 1.2, pel: 1, spr: 0.006, dmg: 34, auto: true, rec: 0.003, draw: 0.45, kick: 0.035 },
+  { name: 'ピストル', mag: 12, cd: 0.25, rl: 0.9, pel: 1, spr: 0.003, dmg: 50, auto: false, rec: 0.007, draw: 0.3, kick: 0.06 },
+  { name: 'ショットガン', mag: 6, cd: 0.8, rl: 2.2, pel: 8, spr: 0.16, dmg: 15, auto: false, rec: 0.018, draw: 0.6, kick: 0.14 },
 ];
 
 export const HEADSHOT_MULTIPLIER = 3;
