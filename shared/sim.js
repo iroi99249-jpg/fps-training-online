@@ -10,7 +10,7 @@ export function createPlayerState(start = {}) {
     x: start.x ?? 0, y: start.y ?? 0, z: start.z ?? 0,
     vx: 0, vy: 0, vz: 0,
     ground: true,
-    sliding: false, slideT: 0, crouchAmt: 0, crouchPrev: false, slideCd: 0,
+    sliding: false, slideT: 0, crouchAmt: 0, crouchPrev: false, slideCd: 0, jumpPrev: false,
     wallNx: 0, wallNz: 0, wallT: 0,
     yaw: start.yaw ?? 0, pitch: start.pitch ?? 0,
   };
@@ -142,13 +142,17 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     p.ground = false;
     if (p.sliding) p.slideCd = 0.9;
     p.sliding = false;
-  } else if (input.jump && !p.ground && p.wallT > 0) {
-    // Wall bounce: jump against a wall to bounce off it.
+  } else if (input.jump && !p.jumpPrev && !p.ground && p.wallT > 0) {
+    // Wall bounce: a fresh jump press against a wall bounces off it.
+    // (Holding jump for bunny hops must not trigger this.)
+    const tangentX = p.vx * Math.abs(p.wallNz);
+    const tangentZ = p.vz * Math.abs(p.wallNx);
     p.vy = PLAYER.jumpVelocity * 0.95;
-    p.vx = p.wallNx * 7.5 + p.vz * Math.abs(p.wallNz) * 0.4;
-    p.vz = p.wallNz * 7.5 + p.vx * Math.abs(p.wallNx) * 0.4;
+    p.vx = p.wallNx * 7.5 + tangentX * 0.4;
+    p.vz = p.wallNz * 7.5 + tangentZ * 0.4;
     p.wallT = 0;
   }
+  p.jumpPrev = !!input.jump;
   movePlayer(p, dt, boxes);
 }
 

@@ -635,6 +635,11 @@ net.on('snapshot', (snap) => {
     P.x = me.x; P.y = me.y; P.z = me.z;
     P.vx = me.vx; P.vy = me.vy; P.vz = me.vz;
     P.ground = me.ground;
+    P.sliding = !!me.sliding;
+    P.crouchAmt = me.crouchAmt ?? 0;
+    P.slideCd = me.slideCd ?? 0;
+    P.crouchPrev = !!me.crouchPrev;
+    P.jumpPrev = !!me.jumpPrev;
     for (const entry of inputBuffer) {
       if (entry.seq <= snap.ack) continue;
       P.yaw = entry.input.yaw;
