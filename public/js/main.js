@@ -532,6 +532,9 @@ net.on('left', exitOnline);
 net.on('kicked', exitOnline);
 net.on('roomClosed', exitOnline);
 net.on('snapshot', (snap) => {
+  // Ignore snapshots already in flight after leaving the room;
+  // otherwise they would pull the UI straight back into the match.
+  if (!net.inRoom) return;
   if (mode !== 'online') enterOnline();
   onlineCount = snap.players.length;
   lastSnapshot = snap;
