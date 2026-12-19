@@ -507,11 +507,10 @@ function step(dt) {
 function adsBlend() {
   if (adsT < 0.001) {
     gun.visible = true;
-    $('scope').style.opacity = 0;
     $('cross').style.opacity = 1;
     return;
   }
-  const A = [[0, -0.1, -0.5], [0, -0.115, -0.5], [0, -0.085, -0.5]][wi];
+  const A = [[0, -0.1, -0.48], [0, -0.115, -0.5], [0, -0.085, -0.5]][wi];
   const p = gun.position, r = gun.rotation;
   p.x += (A[0] - p.x) * adsT;
   p.y += (A[1] - p.y) * adsT;
@@ -519,9 +518,9 @@ function adsBlend() {
   r.x *= 1 - adsT * 0.6;
   r.y *= 1 - adsT;
   r.z *= 1 - adsT;
-  gun.visible = !(wi === 0 && adsT > 0.8);
-  $('scope').style.opacity = wi === 0 ? Math.max(0, (adsT - 0.8) / 0.2) : 0;
-  $('cross').style.opacity = wi === 0 ? 1 - adsT : 1 - adsT * 0.5;
+  // No scope overlay: ADS is peeking down the sights, gun stays visible.
+  gun.visible = true;
+  $('cross').style.opacity = 1 - adsT * 0.5;
 }
 function lp(a, b, k) {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -822,7 +821,7 @@ function frame(now) {
   updHands(rpP);
   const adsOn = mouseR && locked && reload <= 0 && swOut <= 0 && swDraw <= 0 && !over;
   adsT += ((adsOn ? 1 : 0) - adsT) * Math.min(1, dt * (adsOn ? 12 : 16));
-  const tf = baseFov + ([40, 60, 65][wi] - 75) * adsT;
+  const tf = baseFov + ([55, 60, 65][wi] - 75) * adsT;
   if (Math.abs(camera.fov - tf) > 0.01) {
     camera.fov = tf;
     camera.updateProjectionMatrix();
