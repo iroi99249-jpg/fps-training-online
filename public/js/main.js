@@ -276,7 +276,12 @@ function addBulletHole(point, normal) {
 }
 
 function startReload() {
-  if (mode === 'online') { reloadPressed = true; return; }
+  if (mode === 'online') {
+    reloadPressed = true;
+    // Drive the reload animation locally; the server owns the timing.
+    if (ammo < W[wi].mag && reload <= 0) reload = W[wi].rl;
+    return;
+  }
   const w = W[wi];
   if (reload > 0 || swOut > 0 || swDraw > 0 || ammo >= w.mag) return;
   reload = w.rl;
@@ -603,6 +608,7 @@ net.on('snapshot', (snap) => {
   hp = me.hp;
   ammo = me.ammo;
   onlineAlive = me.alive;
+  if (me.reloading && !onlineReloading && reload <= 0) reload = W[wi].rl;
   onlineReloading = me.reloading;
   // Do not force the local weapon from snapshots: the client initiates
   // switches and the server follows; forcing here reverted switches
@@ -792,6 +798,7 @@ function frame(now) {
       tracers.splice(i, 1);
     }
   }
+  if (mode === 'online' && reload > 0) reload = Math.max(0, reload - dt);
   toastT = Math.max(0, toastT - dt);
   if (toastT === 0) $('toast').style.opacity = 0;
   kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6][wi]);
