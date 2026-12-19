@@ -10,6 +10,8 @@ export function createPlayerState(start = {}) {
     x: start.x ?? 0, y: start.y ?? 0, z: start.z ?? 0,
     vx: 0, vy: 0, vz: 0,
     ground: true,
+    sliding: false, slideT: 0, crouchAmt: 0,
+    wallNx: 0, wallNz: 0, wallT: 0,
     yaw: start.yaw ?? 0, pitch: start.pitch ?? 0,
   };
 }
@@ -39,7 +41,10 @@ export function movePlayer(p, dt, boxes = BOXES) {
   for (const b of boxes) {
     if (overlaps(p, b)) {
       if (p.ground && b.maxy - p.y <= PLAYER.stepHeight) p.y = b.maxy;
-      else { p.x = p.vx > 0 ? b.minx - R - 1e-4 : b.maxx + R + 1e-4; p.vx = 0; }
+      else {
+        if (!p.ground) { p.wallNx = p.vx > 0 ? -1 : 1; p.wallNz = 0; p.wallT = 0.25; }
+        p.x = p.vx > 0 ? b.minx - R - 1e-4 : b.maxx + R + 1e-4; p.vx = 0;
+      }
     }
   }
 
@@ -47,7 +52,10 @@ export function movePlayer(p, dt, boxes = BOXES) {
   for (const b of boxes) {
     if (overlaps(p, b)) {
       if (p.ground && b.maxy - p.y <= PLAYER.stepHeight) p.y = b.maxy;
-      else { p.z = p.vz > 0 ? b.minz - R - 1e-4 : b.maxz + R + 1e-4; p.vz = 0; }
+      else {
+        if (!p.ground) { p.wallNz = p.vz > 0 ? -1 : 1; p.wallNx = 0; p.wallT = 0.25; }
+        p.z = p.vz > 0 ? b.minz - R - 1e-4 : b.maxz + R + 1e-4; p.vz = 0;
+      }
     }
   }
 }
@@ -62,12 +70,78 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
   const l = Math.hypot(wx, wz);
   if (l > 0) { wx /= l; wz /= l; }
   const ads = input.ads ?? 0;
-  const spd = (input.sprint && ads < 0.1 ? PLAYER.dashSpeed : PLAYER.walkSpeed) * (1 - ads * 0.4);
-  const k = Math.min(1, dt * (p.ground ? 12 : 2.5));
-  p.vx += (wx * spd - p.vx) * k;
-  p.vz += (wz * spd - p.vz) * k;
+  const crouch = !!input.crouch;
+  const speed = Math.hypot(p.vx, p.vz);
+  p.wallT = Math.max(0, (p.wallT ?? 0) - dt);
+
+  // Slide start: crouching at sprint speed on the ground.
+  if (p.ground && crouch && !p.sliding && speed > 6 && ads < 0.1) {
+    p.sliding = true;
+    p.slideT = 0;
+    const boost = Math.max(speed * 1.25, 10.5);
+    p.vx = (p.vx / speed) * boost;
+    p.vz = (p.vz / speed) * boost;
+  }
+
+  if (p.sliding) {
+    p.slideT += dt;
+    // Low friction, slight steering toward the wish direction.
+    const cur = Math.hypot(p.vx, p.vz);
+    if (cur > 0) {
+      const decel = Math.max(0, cur - 3.2 * dt);
+      p.vx = (p.vx / cur) * decel;
+      p.vz = (p.vz / cur) * decel;
+      if (l > 0) {
+        p.vx += wx * 6 * dt;
+        p.vz += wz * 6 * dt;
+      }
+    }
+    if (!p.ground || cur < 4.5 || (!crouch && p.slideT > 0.35) || p.slideT > 1.6) {
+      p.sliding = false;
+    }
+  } else if (p.ground) {
+    const spd = (crouch ? 2.6
+      : input.sprint && ads < 0.1 ? PLAYER.dashSpeed : PLAYER.walkSpeed) * (1 - ads * 0.4);
+    if (input.jump && speed > spd) {
+      // Bunny hop: jumping the moment you land keeps your momentum;
+      // only gentle steering applies.
+      if (l > 0) {
+        p.vx += wx * 8 * dt;
+        p.vz += wz * 8 * dt;
+      }
+    } else {
+      const k = Math.min(1, dt * 12);
+      p.vx += (wx * spd - p.vx) * k;
+      p.vz += (wz * spd - p.vz) * k;
+    }
+  } else if (l > 0) {
+    // Air strafe (Apex/Quake style): accelerate along the wish direction
+    // up to sprint speed in that direction, so turning in the air works
+    // and slide-jump momentum is preserved.
+    const spd = PLAYER.dashSpeed;
+    const proj = p.vx * wx + p.vz * wz;
+    const add = Math.min(32 * dt, Math.max(0, spd - proj));
+    p.vx += wx * add;
+    p.vz += wz * add;
+  }
+
+  // Crouch amount for camera / avatar height.
+  const crouchTarget = crouch || p.sliding ? 1 : 0;
+  p.crouchAmt += (crouchTarget - p.crouchAmt) * Math.min(1, dt * 14);
+
   p.vy -= PLAYER.gravity * dt;
-  if (input.jump && p.ground) { p.vy = PLAYER.jumpVelocity; p.ground = false; }
+  if (input.jump && p.ground) {
+    // Slide jump and normal jump both keep horizontal momentum.
+    p.vy = PLAYER.jumpVelocity;
+    p.ground = false;
+    p.sliding = false;
+  } else if (input.jump && !p.ground && p.wallT > 0) {
+    // Wall bounce: jump against a wall to bounce off it.
+    p.vy = PLAYER.jumpVelocity * 0.95;
+    p.vx = p.wallNx * 7.5 + p.vz * Math.abs(p.wallNz) * 0.4;
+    p.vz = p.wallNz * 7.5 + p.vx * Math.abs(p.wallNx) * 0.4;
+    p.wallT = 0;
+  }
   movePlayer(p, dt, boxes);
 }
 

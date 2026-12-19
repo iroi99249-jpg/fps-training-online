@@ -142,6 +142,8 @@ export class RemotePlayers {
         av.g.position.set(lerp(pa.x, pb.x, k), lerp(pa.y, pb.y, k), lerp(pa.z, pb.z, k));
       }
       av.g.rotation.y = lerpAngle(pa.yaw, pb.yaw, k);
+      const squash = 1 - (pb.crouchAmt ?? 0) * 0.38;
+      av.g.scale.set(1, squash, 1);
       av.aim.rotation.x = lerp(pa.pitch, pb.pitch, k);
       av.g.visible = pb.connected && pb.alive && !this.deadIds.has(id);
       // Walk swing from horizontal speed.

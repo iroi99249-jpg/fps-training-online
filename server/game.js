@@ -37,6 +37,7 @@ export function sanitizeInput(msg) {
     r: clamp(finite(msg.r), -1, 1),
     sprint: !!msg.sprint,
     jump: !!msg.jump,
+    crouch: !!msg.crouch,
     ads: clamp(finite(msg.ads), 0, 1),
     yaw: finite(msg.yaw),
     pitch: clamp(finite(msg.pitch), -1.5, 1.5),
@@ -47,7 +48,7 @@ export function sanitizeInput(msg) {
   };
 }
 
-const IDLE_INPUT = { seq: -1, f: 0, r: 0, sprint: false, jump: false, ads: 0, yaw: 0, pitch: 0, weapon: 0, fire: false, reload: false, rttMs: 0 };
+const IDLE_INPUT = { seq: -1, f: 0, r: 0, sprint: false, jump: false, crouch: false, ads: 0, yaw: 0, pitch: 0, weapon: 0, fire: false, reload: false, rttMs: 0 };
 
 export class RoomGame {
   constructor({ matchSeconds = MATCH_SECONDS, killLimit = KILL_LIMIT, respawnSeconds = RESPAWN_SECONDS, rng = Math.random } = {}) {

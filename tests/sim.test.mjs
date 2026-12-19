@@ -96,3 +96,36 @@ test('spawn points face arena center', () => {
     assert.ok(dot > 0, `spawn ${s.x},${s.z} yaw=${s.yaw}`);
   }
 });
+
+test('slide: crouch at sprint speed boosts and slides', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(p.sliding, true);
+  assert.ok(Math.hypot(p.vx, p.vz) > 9.5, `speed ${Math.hypot(p.vx, p.vz)}`);
+});
+
+test('slide jump keeps momentum', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true, jump: true }, 1 / 60);
+  assert.equal(p.ground, false);
+  assert.ok(Math.abs(p.vz) > 9, `vz ${p.vz}`);
+});
+
+test('bunny hop: jumping on landing preserves speed above sprint', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -11;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, jump: true }, 1 / 60);
+  assert.ok(Math.abs(p.vz) > 10.5, `vz ${p.vz}`);
+});
+
+test('air strafe turns velocity toward wish direction', () => {
+  const p = createPlayerState({ x: 0, y: 5, z: 15, yaw: Math.PI / 2 });
+  p.ground = false;
+  p.vz = -10;
+  for (let i = 0; i < 30; i++) stepPlayer(p, { f: 1, r: 0 }, 1 / 60);
+  assert.ok(p.vx < -3, `vx ${p.vx}`);
+  assert.ok(Math.hypot(p.vx, p.vz) > 8, `speed ${Math.hypot(p.vx, p.vz)}`);
+});

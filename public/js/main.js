@@ -216,6 +216,7 @@ function currentInput() {
     r: locked ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0,
     sprint: locked && !!keys.ShiftLeft,
     jump: locked && !!keys.Space,
+    crouch: locked && !!(keys.ControlLeft || keys.KeyC),
     ads: adsT,
     yaw: P.yaw,
     pitch: P.pitch,
@@ -866,13 +867,13 @@ function frame(now) {
     smoothOffset.x *= decay; smoothOffset.y *= decay; smoothOffset.z *= decay;
     camera.position.set(
       renderPrev.x + (P.x - renderPrev.x) * alpha + smoothOffset.x,
-      renderPrev.y + (P.y - renderPrev.y) * alpha + PLAYER.eye + smoothOffset.y,
+      renderPrev.y + (P.y - renderPrev.y) * alpha + PLAYER.eye - (P.crouchAmt ?? 0) * 0.55 + smoothOffset.y,
       renderPrev.z + (P.z - renderPrev.z) * alpha + smoothOffset.z,
     );
   } else {
-    camera.position.set(P.x, P.y + PLAYER.eye, P.z);
+    camera.position.set(P.x, P.y + PLAYER.eye - (P.crouchAmt ?? 0) * 0.55, P.z);
   }
-  camera.rotation.set(P.pitch, P.yaw, 0);
+  camera.rotation.set(P.pitch, P.yaw, (P.sliding ? 0.06 : 0) * (P.crouchAmt ?? 0));
   renderer.autoClear = false;
   renderer.clear();
   renderer.render(scene, camera);
