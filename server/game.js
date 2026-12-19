@@ -160,7 +160,7 @@ export class RoomGame {
     const st = player.state;
     const origin = { x: st.x, y: st.y + PLAYER.eye, z: st.z };
     const speed = Math.hypot(st.vx, st.vz);
-    const spread = (w.spr + player.heat * 0.03 * (w.pel > 1 ? 0 : 1) + (speed > 1 ? 0.02 : 0)) *
+    const spread = (w.spr + player.heat * 0.03 * (w.pel > 1 ? 0 : 1) + (speed > 1 ? 0.02 : 0) + (st.ground ? 0 : 0.09)) *
       (1 - player.input.ads * 0.6) * 0.7; // NDC spread -> approx radians
     // Rewind targets by half RTT + interpolation delay, capped at 200ms.
     const rewindT = this.time - Math.min(0.2, player.input.rttMs / 2000 + 0.1);

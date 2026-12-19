@@ -392,7 +392,7 @@ function shoot() {
   applyRecoil(wi);
   audio.shot();
   const w = W[wi];
-  const sp = w.spr + heat * 0.03 * (w.pel > 1 ? 0 : 1) + (Math.hypot(P.vx, P.vz) > 1 ? 0.02 : 0);
+  const sp = w.spr + heat * 0.03 * (w.pel > 1 ? 0 : 1) + (Math.hypot(P.vx, P.vz) > 1 ? 0.02 : 0) + (P.ground ? 0 : 0.09);
   for (let pi = 0; pi < w.pel; pi++) {
     camera.updateMatrixWorld(true);
     ray.setFromCamera(
