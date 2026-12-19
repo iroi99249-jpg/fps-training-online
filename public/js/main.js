@@ -94,17 +94,53 @@ function setSens(v) {
   sens = Math.round(Math.max(0.1, Math.min(5, v)) * 10) / 10;
   $('sv').textContent = sens.toFixed(1);
   $('ss').value = sens;
+  $('pv').textContent = sens.toFixed(1);
+  $('ps').value = sens;
   try { localStorage.setItem('sens', sens); } catch (e) { /* ignore */ }
   toast('感度 ' + sens.toFixed(1));
 }
 $('ss').value = sens;
 $('sv').textContent = sens.toFixed(1);
+$('ps').value = sens;
+$('pv').textContent = sens.toFixed(1);
 $('ss').addEventListener('input', (e) => setSens(parseFloat(e.target.value)));
+$('ps').addEventListener('input', (e) => setSens(parseFloat(e.target.value)));
+
+// FOV + volume settings (persisted)
+let baseFov = 75;
+let volumePct = 100;
+try {
+  const f = parseFloat(localStorage.getItem('fov'));
+  if (f >= 60 && f <= 110) baseFov = f;
+  const v = parseFloat(localStorage.getItem('volume'));
+  if (v >= 0 && v <= 100) volumePct = v;
+} catch (e) { /* storage unavailable */ }
+function applySettings() {
+  $('fs').value = baseFov;
+  $('fv').textContent = baseFov;
+  $('vs').value = volumePct;
+  $('vv').textContent = volumePct;
+  audio.setVolume(volumePct / 100);
+}
+$('fs').addEventListener('input', (e) => {
+  baseFov = parseInt(e.target.value, 10);
+  try { localStorage.setItem('fov', baseFov); } catch (err) { /* ignore */ }
+  applySettings();
+});
+$('vs').addEventListener('input', (e) => {
+  volumePct = parseInt(e.target.value, 10);
+  try { localStorage.setItem('volume', volumePct); } catch (err) { /* ignore */ }
+  applySettings();
+});
+applySettings();
 $('set').addEventListener('click', (e) => e.stopPropagation());
 
 /* ---- input ---- */
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if (e.code === 'Escape' && mode === 'online' && !locked) {
+    try { renderer.domElement.requestPointerLock(); } catch (err) { /* ignore */ }
+  }
   if (e.code === 'KeyR') startReload();
   if (e.code === 'Tab') {
     e.preventDefault();
@@ -786,7 +822,7 @@ function frame(now) {
   updHands(rpP);
   const adsOn = mouseR && locked && reload <= 0 && swOut <= 0 && swDraw <= 0 && !over;
   adsT += ((adsOn ? 1 : 0) - adsT) * Math.min(1, dt * (adsOn ? 12 : 16));
-  const tf = 75 + ([40, 60, 65][wi] - 75) * adsT;
+  const tf = baseFov + ([40, 60, 65][wi] - 75) * adsT;
   if (Math.abs(camera.fov - tf) > 0.01) {
     camera.fov = tf;
     camera.updateProjectionMatrix();

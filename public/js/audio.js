@@ -3,6 +3,7 @@
 
 export function createAudio() {
   let ac = null;
+  let masterVolume = 1;
   let nb = null;
 
   function init() {
@@ -27,10 +28,10 @@ export function createAudio() {
     f.type = 'lowpass';
     f.frequency.value = 1800;
     const g = ac.createGain();
-    g.gain.value = volume;
+    g.gain.value = volume * masterVolume;
     s.connect(f); f.connect(g); g.connect(ac.destination);
     s.start();
   }
 
-  return { init, shot };
+  return { init, shot, setVolume(v) { masterVolume = Math.max(0, Math.min(1, v)); } };
 }
