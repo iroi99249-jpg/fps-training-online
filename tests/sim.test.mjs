@@ -162,3 +162,16 @@ test('slide has a cooldown before it can start again', () => {
   stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
   assert.equal(p.sliding, true);
 });
+
+test('slide speed only decreases while holding forward', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  let prev = Math.hypot(p.vx, p.vz);
+  for (let i = 0; i < 60; i++) {
+    stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+    const cur = Math.hypot(p.vx, p.vz);
+    assert.ok(cur <= prev + 1e-9, `speed rose ${prev} -> ${cur}`);
+    prev = cur;
+  }
+});

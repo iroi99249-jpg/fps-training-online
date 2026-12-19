@@ -94,12 +94,20 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     const cur = Math.hypot(p.vx, p.vz);
     if (cur > 0) {
       const decel = Math.max(0, cur - 3.2 * dt);
-      p.vx = (p.vx / cur) * decel;
-      p.vz = (p.vz / cur) * decel;
+      let dirx = p.vx / cur;
+      let dirz = p.vz / cur;
       if (l > 0) {
-        p.vx += wx * 6 * dt;
-        p.vz += wz * 6 * dt;
+        // Steering only bends the slide direction; it must not add
+        // speed (that made slides accelerate while holding forward).
+        const bend = Math.min(1, dt * 2.2);
+        dirx += (wx - dirx) * bend;
+        dirz += (wz - dirz) * bend;
+        const dl = Math.hypot(dirx, dirz) || 1;
+        dirx /= dl;
+        dirz /= dl;
       }
+      p.vx = dirx * decel;
+      p.vz = dirz * decel;
     }
     if (!p.ground || cur < 4.5 || (!crouch && p.slideT > 0.35) || p.slideT > 1.6) {
       p.sliding = false;
