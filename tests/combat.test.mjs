@@ -243,3 +243,31 @@ test('ws: shooting syncs shot/kill events and HP', async () => {
   assert.ok(meB.respawnIn > 0);
   a.close(); b.close();
 });
+
+test('shotgun pellets do not reach beyond 18m', () => {
+  const { game, a, b } = duel();
+  a.weapon = 2;
+  a.state.x = 15; a.state.z = 15;
+  b.state.x = 15; b.state.z = -10; // 25m away
+  fire(game, 'a', 1, { weapon: 2 });
+  assert.equal(b.hp, 100);
+});
+
+test('shotgun damage falls off with distance', () => {
+  const { game, a, b } = duel();
+  a.weapon = 2;
+  b.state.z = 3; // 12m: falloff zone
+  fire(game, 'a', 1, { weapon: 2 });
+  assert.ok(b.hp < 100 && b.hp > 100 - 13 * 8, `hp ${b.hp}`);
+});
+
+test('online fire intervals: pistol can fire again after 0.2s', () => {
+  const { game, a, b } = duel();
+  a.weapon = 1;
+  fire(game, 'a', 1, { weapon: 1, pitch: -0.05 });
+  const hpAfterFirst = b.hp;
+  game.setInput('a', { seq: 2, yaw: 0, pitch: -0.05, weapon: 1, fire: false });
+  for (let i = 0; i < 13; i++) game.tick(); // ~0.217s
+  fire(game, 'a', 20, { weapon: 1, pitch: -0.05 });
+  assert.ok(b.hp < hpAfterFirst, `hp ${hpAfterFirst} -> ${b.hp}`);
+});

@@ -160,6 +160,16 @@ export class NetClient {
   leaveRoom() {
     if (this.isOnline && this.inRoom) {
       this.send({ type: 'leaveRoom' });
+      // Guarantee the UI exits even if the server reply never arrives.
+      const roomAtLeave = this.room;
+      setTimeout(() => {
+        if (this.room === roomAtLeave && this.inRoom) {
+          this.you = null;
+          this.room = null;
+          this.storeToken(null);
+          this.emit('left', { type: 'left' });
+        }
+      }, 1200);
     } else {
       // Socket down: leave locally so the UI never gets stuck in a room.
       this.you = null;

@@ -17,6 +17,15 @@ export const RESPAWN_SECONDS = 3;
 // / torso 45x3 / legs 23x5. Shotgun 13x8: torso up to 104 at point blank.
 export const ONLINE_DAMAGE = [34, 45, 13];
 export const HIT_MULTIPLIERS = { head: 2.5, torso: 1, leg: 0.5 };
+// Online fire intervals: rifle 600rpm, pistol 300rpm, shotgun 75rpm.
+export const ONLINE_FIRE_INTERVAL = [0.1, 0.2, 0.8];
+// Pellet/bullet reach and damage falloff (full damage to falloffStart,
+// then linear down to minFactor at maxRange; beyond that no hit).
+export const ONLINE_RANGE = [
+  { maxRange: 60, falloffStart: 35, minFactor: 0.7 },
+  { maxRange: 45, falloffStart: 25, minFactor: 0.6 },
+  { maxRange: 18, falloffStart: 8, minFactor: 0.3 },
+];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
@@ -144,7 +153,7 @@ export class RoomGame {
       return;
     }
     player.ammo[player.weapon]--;
-    player.cooldownUntil = this.time + w.cd;
+    player.cooldownUntil = this.time + ONLINE_FIRE_INTERVAL[player.weapon];
     player.heat = Math.min(1, player.heat + 0.15);
     const st = player.state;
     const origin = { x: st.x, y: st.y + PLAYER.eye, z: st.z };
@@ -193,17 +202,22 @@ export class RoomGame {
         z: round(origin.z + dir.z * bestT),
       });
       if (bestHit?.kind === 'player') {
-        this.applyDamage(id, player, bestHit.targetId, bestHit.target, player.weapon, bestHit.zone);
+        this.applyDamage(id, player, bestHit.targetId, bestHit.target, player.weapon, bestHit.zone, bestT);
       }
     }
     this.emit({ type: 'shot', shooterId: id, weapon: player.weapon, origin, endpoints });
     if (player.ammo[player.weapon] === 0) this.startReload(player);
   }
 
-  applyDamage(attackerId, attacker, victimId, victim, weaponIdx, zone) {
+  applyDamage(attackerId, attacker, victimId, victim, weaponIdx, zone, distance = 0) {
     if (!victim.alive || this.finished) return;
     const head = zone === 'head';
-    const damage = Math.round(ONLINE_DAMAGE[weaponIdx] * HIT_MULTIPLIERS[zone]);
+    const range = ONLINE_RANGE[weaponIdx];
+    const falloff = distance <= range.falloffStart
+      ? 1
+      : Math.max(range.minFactor,
+        1 - (1 - range.minFactor) * (distance - range.falloffStart) / (range.maxRange - range.falloffStart));
+    const damage = Math.max(1, Math.round(ONLINE_DAMAGE[weaponIdx] * HIT_MULTIPLIERS[zone] * falloff));
     victim.hp -= damage;
     this.emit({ type: 'hit', victimId, damage, head, zone, hpLeft: Math.max(0, victim.hp) }, attackerId);
     this.emit({ type: 'damageTaken', fromId: attackerId, damage, head, zone }, victimId);

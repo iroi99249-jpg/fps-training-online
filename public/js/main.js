@@ -164,7 +164,11 @@ $('btnResume').addEventListener('click', () => {
   audio.init();
   try { renderer.domElement.requestPointerLock(); } catch (e) { /* ignore */ }
 });
-$('btnLeaveGame').addEventListener('click', () => net.leaveRoom());
+$('btnLeaveGame').addEventListener('click', (e) => {
+  e.stopPropagation();
+  document.exitPointerLock?.();
+  net.leaveRoom();
+});
 document.addEventListener('pointerlockerror', () => {
   $('err').textContent = 'マウスのロックに失敗しました。別タブで開くか、ブラウザを変えて試してください。';
 });
