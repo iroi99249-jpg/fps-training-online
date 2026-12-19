@@ -129,3 +129,36 @@ test('air strafe turns velocity toward wish direction', () => {
   assert.ok(p.vx < -3, `vx ${p.vx}`);
   assert.ok(Math.hypot(p.vx, p.vz) > 8, `speed ${Math.hypot(p.vx, p.vz)}`);
 });
+
+test('holding crouch through slide jump landing does not retrigger slide', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(p.sliding, true);
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true, jump: true }, 1 / 60);
+  // Fly and land with crouch still held.
+  for (let i = 0; i < 90 && !p.ground; i++) {
+    stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  }
+  assert.equal(p.ground, true);
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(p.sliding, false);
+});
+
+test('slide has a cooldown before it can start again', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(p.sliding, true);
+  // Release crouch to end the slide, then immediately press again.
+  for (let i = 0; i < 30; i++) stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: false }, 1 / 60);
+  assert.equal(p.sliding, false);
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(p.sliding, false); // still on cooldown
+  // After the cooldown, a fresh press slides again.
+  for (let i = 0; i < 70; i++) stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: false }, 1 / 60);
+  p.vz = -8;
+  stepPlayer(p, { f: 1, r: 0, sprint: true, crouch: true }, 1 / 60);
+  assert.equal(p.sliding, true);
+});

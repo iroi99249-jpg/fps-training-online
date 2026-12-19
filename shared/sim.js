@@ -10,7 +10,7 @@ export function createPlayerState(start = {}) {
     x: start.x ?? 0, y: start.y ?? 0, z: start.z ?? 0,
     vx: 0, vy: 0, vz: 0,
     ground: true,
-    sliding: false, slideT: 0, crouchAmt: 0,
+    sliding: false, slideT: 0, crouchAmt: 0, crouchPrev: false, slideCd: 0,
     wallNx: 0, wallNz: 0, wallT: 0,
     yaw: start.yaw ?? 0, pitch: start.pitch ?? 0,
   };
@@ -74,8 +74,13 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
   const speed = Math.hypot(p.vx, p.vz);
   p.wallT = Math.max(0, (p.wallT ?? 0) - dt);
 
-  // Slide start: crouching at sprint speed on the ground.
-  if (p.ground && crouch && !p.sliding && speed > 6 && ads < 0.1) {
+  // Slide start: a fresh crouch press at sprint speed on the ground,
+  // with a cooldown after each slide. Holding crouch through a slide
+  // jump landing does not retrigger it, so slides cannot chain forever.
+  p.slideCd = Math.max(0, (p.slideCd ?? 0) - dt);
+  const crouchPressed = crouch && !p.crouchPrev;
+  p.crouchPrev = crouch;
+  if (p.ground && crouchPressed && !p.sliding && p.slideCd <= 0 && speed > 6 && ads < 0.1) {
     p.sliding = true;
     p.slideT = 0;
     const boost = Math.max(speed * 1.25, 10.5);
@@ -98,6 +103,7 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     }
     if (!p.ground || cur < 4.5 || (!crouch && p.slideT > 0.35) || p.slideT > 1.6) {
       p.sliding = false;
+      p.slideCd = 0.9;
     }
   } else if (p.ground) {
     const spd = (crouch ? 2.6
@@ -134,6 +140,7 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     // Slide jump and normal jump both keep horizontal momentum.
     p.vy = PLAYER.jumpVelocity;
     p.ground = false;
+    if (p.sliding) p.slideCd = 0.9;
     p.sliding = false;
   } else if (input.jump && !p.ground && p.wallT > 0) {
     // Wall bounce: jump against a wall to bounce off it.
