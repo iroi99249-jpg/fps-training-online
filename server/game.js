@@ -5,13 +5,18 @@
 
 import { createPlayerState, stepPlayer, rayHitAabb, rayHitSphere, rayHitCapsule } from '../shared/sim.js';
 import { SPAWN_POINTS, BOXES } from '../shared/map.js';
-import { WEAPONS, PLAYER, HEADSHOT_MULTIPLIER } from '../shared/config.js';
+import { WEAPONS, PLAYER } from '../shared/config.js';
 
 export const TICK_RATE = 60;
 export const SNAPSHOT_EVERY = 3; // 20 Hz snapshots
 export const MATCH_SECONDS = 600; // 10 minutes
 export const KILL_LIMIT = 20;
 export const RESPAWN_SECONDS = 3;
+// Online damage balance (torso base per weapon; offline values unchanged).
+// Rifle 34: head 85 / torso 34x3 / legs 17x6. Pistol 45: head 113 (1 shot)
+// / torso 45x3 / legs 23x5. Shotgun 13x8: torso up to 104 at point blank.
+export const ONLINE_DAMAGE = [34, 45, 13];
+export const HIT_MULTIPLIERS = { head: 2.5, torso: 1, leg: 0.5 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
@@ -170,10 +175,17 @@ export class RoomGame {
       for (const [targetId, target] of this.players) {
         if (targetId === id || !target.alive) continue;
         const pos = this.posAt(targetId, rewindT) ?? target.state;
-        const headT = rayHitSphere(origin, dir, { x: pos.x, y: pos.y + 1.6, z: pos.z }, 0.24);
-        if (headT !== null && headT < bestT) { bestT = headT; bestHit = { kind: 'player', targetId, target, head: true }; continue; }
-        const bodyT = rayHitCapsule(origin, dir, pos.x, pos.y + 0.35, pos.y + 1.35, pos.z, 0.35);
-        if (bodyT !== null && bodyT < bestT) { bestT = bodyT; bestHit = { kind: 'player', targetId, target, head: false }; }
+        const zones = [
+          ['head', rayHitSphere(origin, dir, { x: pos.x, y: pos.y + 1.6, z: pos.z }, 0.24)],
+          ['torso', rayHitCapsule(origin, dir, pos.x, pos.y + 0.9, pos.y + 1.25, pos.z, 0.32)],
+          ['leg', rayHitCapsule(origin, dir, pos.x, pos.y + 0.1, pos.y + 0.75, pos.z, 0.28)],
+        ];
+        for (const [zone, t] of zones) {
+          if (t !== null && t < bestT) {
+            bestT = t;
+            bestHit = { kind: 'player', targetId, target, head: zone === 'head', zone };
+          }
+        }
       }
       endpoints.push({
         x: round(origin.x + dir.x * bestT),
@@ -181,19 +193,20 @@ export class RoomGame {
         z: round(origin.z + dir.z * bestT),
       });
       if (bestHit?.kind === 'player') {
-        this.applyDamage(id, player, bestHit.targetId, bestHit.target, w, bestHit.head);
+        this.applyDamage(id, player, bestHit.targetId, bestHit.target, player.weapon, bestHit.zone);
       }
     }
     this.emit({ type: 'shot', shooterId: id, weapon: player.weapon, origin, endpoints });
     if (player.ammo[player.weapon] === 0) this.startReload(player);
   }
 
-  applyDamage(attackerId, attacker, victimId, victim, w, head) {
+  applyDamage(attackerId, attacker, victimId, victim, weaponIdx, zone) {
     if (!victim.alive || this.finished) return;
-    const damage = w.dmg * (head ? HEADSHOT_MULTIPLIER : 1);
+    const head = zone === 'head';
+    const damage = Math.round(ONLINE_DAMAGE[weaponIdx] * HIT_MULTIPLIERS[zone]);
     victim.hp -= damage;
-    this.emit({ type: 'hit', victimId, damage, head, hpLeft: Math.max(0, victim.hp) }, attackerId);
-    this.emit({ type: 'damageTaken', fromId: attackerId, damage, head }, victimId);
+    this.emit({ type: 'hit', victimId, damage, head, zone, hpLeft: Math.max(0, victim.hp) }, attackerId);
+    this.emit({ type: 'damageTaken', fromId: attackerId, damage, head, zone }, victimId);
     if (victim.hp <= 0) {
       victim.hp = 0;
       victim.alive = false;
@@ -202,7 +215,7 @@ export class RoomGame {
       attacker.kills++;
       this.emit({
         type: 'kill', killerId: attackerId, victimId,
-        weapon: attacker.weapon, head,
+        weapon: attacker.weapon, head, zone,
         killerKills: attacker.kills,
       });
       if (attacker.kills >= this.killLimit) this.finish(attackerId);

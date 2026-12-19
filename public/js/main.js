@@ -251,6 +251,14 @@ function shoot() {
 }
 
 function hud() {
+  const showHp = mode === 'online' || mode === 'wave';
+  $('hpWrap').style.display = showHp ? 'block' : 'none';
+  if (showHp) {
+    const v = Math.max(0, Math.min(100, Math.ceil(hp)));
+    $('hpText').textContent = 'HP ' + v;
+    $('hpBar').style.width = v + '%';
+    $('hpBar').style.background = v > 50 ? '#3dd97b' : v > 25 ? '#d9a83d' : '#d94f3d';
+  }
   $('ammo').textContent = W[wi].name + '  ' + (reload > 0 || (mode === 'online' && onlineReloading) ? 'リロード中…' : ammo + ' / ∞');
   const acc = shots ? Math.round((hits / shots) * 100) : 0;
   $('stats').innerHTML =
@@ -610,7 +618,7 @@ net.on('event', ({ event }) => {
       remotes.hideDead(event.victimId);
       const wname = W[event.weapon]?.name ?? '';
       killLogLine(
-        `${event.killerName} ▸ ${event.victimName}（${wname}${event.head ? '・ヘッドショット' : ''}）`,
+        `${event.killerName} ▸ ${event.victimName}（${wname}・${{ head: '頭', torso: '胴体', leg: '足' }[event.zone] ?? '胴体'}）`,
         event.killerId === net.you?.id ? '#55d6f5' : event.victimId === net.you?.id ? '#ff8080' : '#fff',
       );
       break;

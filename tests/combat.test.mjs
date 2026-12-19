@@ -20,9 +20,13 @@ function fire(game, id, seq, extra = {}) {
   game.setInput(id, { seq: seq + 1, f: 0, r: 0, yaw: 0, pitch: 0, weapon: extra.weapon ?? 0, fire: false });
 }
 
-test('headshot with rifle kills (34 x 3 >= 100)', () => {
+test('headshot with rifle deals 85, second headshot kills', () => {
   const { game, a, b } = duel();
   fire(game, 'a', 1);
+  assert.equal(b.hp, 15);
+  assert.equal(b.alive, true);
+  for (let i = 0; i < 10; i++) game.tick(); // cooldown
+  fire(game, 'a', 10);
   assert.equal(b.alive, false);
   assert.equal(b.deaths, 1);
   assert.equal(a.kills, 1);
@@ -31,11 +35,27 @@ test('headshot with rifle kills (34 x 3 >= 100)', () => {
   assert.ok(events.some((e) => e.type === 'kill' && e.head === true));
 });
 
-test('body shot deals weapon damage', () => {
+test('torso shot deals base damage', () => {
   const { game, b } = duel();
   fire(game, 'a', 1, { pitch: -0.05 }); // aim at torso height
   assert.equal(b.hp, 100 - 34);
   assert.equal(b.alive, true);
+});
+
+test('leg shot deals half damage', () => {
+  const { game, b } = duel();
+  b.state.z = 12; // 3m away, clear of cover
+  fire(game, 'a', 1, { pitch: -0.35 }); // aim at leg height (y~0.5)
+  assert.equal(b.hp, 100 - 17);
+  const hit = game.drainEvents().find((e) => e.event.type === 'hit');
+  assert.equal(hit.event.zone, 'leg');
+});
+
+test('pistol headshot is a one-shot kill', () => {
+  const { game, a, b } = duel();
+  a.weapon = 1;
+  fire(game, 'a', 1, { weapon: 1 });
+  assert.equal(b.alive, false);
 });
 
 test('wall blocks shots', () => {
@@ -97,8 +117,9 @@ test('weapon switch has draw time and cancels reload', () => {
 });
 
 test('respawn after 3 seconds with full HP at a spawn point', () => {
-  const { game, b } = duel();
-  fire(game, 'a', 1);
+  const { game, a, b } = duel();
+  a.weapon = 1;
+  fire(game, 'a', 1, { weapon: 1 });
   assert.equal(b.alive, false);
   for (let i = 0; i < 60 * 3 + 5; i++) game.tick();
   assert.equal(b.alive, true);
@@ -108,8 +129,9 @@ test('respawn after 3 seconds with full HP at a spawn point', () => {
 });
 
 test('kill limit ends the match', () => {
-  const { game } = duel({ killLimit: 1 });
-  fire(game, 'a', 1);
+  const { game, a } = duel({ killLimit: 1 });
+  a.weapon = 1;
+  fire(game, 'a', 1, { weapon: 1 });
   assert.equal(game.finished, true);
   const end = game.drainEvents().find((e) => e.event.type === 'matchEnd');
   assert.equal(end.event.winnerId, 'a');
@@ -130,8 +152,8 @@ test('lag compensation hits where the target was', () => {
   // Shooter with 200ms RTT: rewind = 100ms + 100ms interp = 200ms cap.
   game.setInput('a', { seq: 1, yaw: 0, pitch: 0, weapon: 0, fire: true, rttMs: 200 });
   game.tick();
-  assert.equal(b.alive, false); // hit at the rewound position
-  assert.equal(a.kills, 1);
+  assert.equal(b.hp, 15); // headshot at the rewound position
+  assert.equal(b.alive, true);
 });
 
 test('snapshot exposes combat state', () => {

@@ -157,7 +157,17 @@ export class NetClient {
   }
 
   startGame() { this.send({ type: 'startGame' }); }
-  leaveRoom() { this.send({ type: 'leaveRoom' }); }
+  leaveRoom() {
+    if (this.isOnline && this.inRoom) {
+      this.send({ type: 'leaveRoom' });
+    } else {
+      // Socket down: leave locally so the UI never gets stuck in a room.
+      this.you = null;
+      this.room = null;
+      this.storeToken(null);
+      this.emit('left', { type: 'left' });
+    }
+  }
   kick(targetId) { this.send({ type: 'kick', targetId }); }
   closeRoom() { this.send({ type: 'closeRoom' }); }
 
