@@ -214,3 +214,14 @@ test('http: static client and shared modules are served', async () => {
   const traversal = await fetch(`http://localhost:${srv.port}/../package.json`);
   assert.notEqual(traversal.status, 200);
 });
+
+test('public list hides rooms where everyone disconnected and counts only connected', () => {
+  const rm = new RoomManager();
+  const { room, member: host } = rm.createRoom({ name: 'host', isPublic: true });
+  const { member: guest } = rm.joinRoom({ code: room.code, name: 'guest' });
+  assert.equal(rm.listPublic()[0].count, 2);
+  rm.disconnect(guest.id);
+  assert.equal(rm.listPublic()[0].count, 1);
+  rm.disconnect(host.id);
+  assert.equal(rm.listPublic().length, 0);
+});

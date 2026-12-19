@@ -194,11 +194,18 @@ export class RoomManager {
   listPublic() {
     return [...this.rooms.values()]
       .filter((r) => r.isPublic)
-      .sort((a, b) => a.createdAt - b.createdAt)
       .map((r) => ({
+        room: r,
+        connected: [...r.members.values()].filter((m) => m.connected).length,
+      }))
+      // Rooms whose members all disconnected (reconnect grace) are
+      // effectively empty: do not list them as if people were inside.
+      .filter(({ connected }) => connected > 0)
+      .sort((a, b) => a.room.createdAt - b.room.createdAt)
+      .map(({ room: r, connected }) => ({
         code: r.code,
         hostName: r.members.get(r.hostId)?.name ?? '',
-        count: r.members.size,
+        count: connected,
         max: this.maxPlayers,
         joinable: r.members.size < this.maxPlayers,
       }));
