@@ -1,0 +1,18 @@
+{
+  "description": "FPS 射撃訓練場 v0.1 を土台にした最大8人オンラインFFA（開発中）",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "fps-training-online",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0",
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

@@ -1,0 +1,716 @@
+// FPS 射撃訓練場 — client entry point.
+// PHASE 2: split from the single-file v0.1 without behavior changes.
+//   shared/  : map, weapon table, movement + hit math (server will reuse)
+//   world.js : arena / target / enemy meshes
+//   viewmodel.js, audio.js : presentation
+//   net.js   : online boundary (offline stub until PHASE 3)
+// This file keeps input, offline game modes, HUD and the frame loop.
+
+import { PLAYER, WEAPONS as W, HEADSHOT_MULTIPLIER } from '/shared/config.js';
+import { OFFLINE_START } from '/shared/map.js';
+import { createPlayerState, stepPlayer } from '/shared/sim.js';
+import { buildWorld, buildEnemyMesh } from './world.js';
+import { buildViewmodel } from './viewmodel.js';
+import { createAudio } from './audio.js';
+import { NetClient } from './net.js';
+import { initMenu } from './menu.js';
+import { RemotePlayers } from './remote.js';
+
+const $ = (id) => document.getElementById(id);
+const net = new NetClient();
+const audio = createAudio();
+
+/* ---- renderer / scenes ---- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc4e8);
+scene.fog = new THREE.Fog(0x9fc4e8, 25, 75);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 150);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 0.6);
+sun.position.set(10, 20, 5);
+scene.add(sun);
+
+const { pickables, boxes, targets } = buildWorld(scene);
+const remotes = new RemotePlayers(scene);
+const vm = buildViewmodel();
+const { gun, gunScene, gunModels, magMs, pumpM, flash, lh } = vm;
+const gunCam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 10);
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  gunCam.aspect = camera.aspect;
+  gunCam.updateProjectionMatrix();
+});
+
+/* ---- state ---- */
+const P = createPlayerState(OFFLINE_START);
+const keys = {};
+let mouse = false, locked = false, toastT = 0, fireReq = 0, mouseR = false;
+let wi = 0;
+const am = W.map((w) => w.mag);
+let ammo = W[0].mag, reload = 0, cd = 0, heat = 0, kick = 0, flashT = 0, hmT = 0;
+let shots = 0, hits = 0, score = 0, simT = 0;
+let swOut = 0, swTo = -1, swDraw = 0, swDrawMax = 0.3, bobT = 0, sprS = 0, adsT = 0;
+const enemies = [];
+let mode = 'range', wave = 0, hp = PLAYER.maxHp, over = false, waveWait = 0, hurtT = 0;
+let fps = 60;
+let inputSeq = 0;
+let onlineCount = 0;
+let reloadPressed = false;
+let rttMs = 0;
+let lastSnapshot = null;
+let timeLeft = 0;
+let onlineAlive = true;
+let onlineReloading = false;
+const tracers = [];
+let inputSendT = 0;
+const predHistory = []; // {seq,x,y,z} for reconciliation
+
+let sens = 1;
+try {
+  const v = parseFloat(localStorage.getItem('sens'));
+  if (v >= 0.1 && v <= 5) sens = v;
+} catch (e) { /* storage unavailable */ }
+
+function toast(s) {
+  const t = $('toast');
+  t.textContent = s;
+  t.style.opacity = 1;
+  toastT = 1.2;
+}
+function setSens(v) {
+  sens = Math.round(Math.max(0.1, Math.min(5, v)) * 10) / 10;
+  $('sv').textContent = sens.toFixed(1);
+  $('ss').value = sens;
+  try { localStorage.setItem('sens', sens); } catch (e) { /* ignore */ }
+  toast('感度 ' + sens.toFixed(1));
+}
+$('ss').value = sens;
+$('sv').textContent = sens.toFixed(1);
+$('ss').addEventListener('input', (e) => setSens(parseFloat(e.target.value)));
+$('set').addEventListener('click', (e) => e.stopPropagation());
+
+/* ---- input ---- */
+addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR') startReload();
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    if (mode === 'online' && lastSnapshot) {
+      renderScoreboard($('scoreBody'), lastSnapshot.players);
+      $('scoreOv').style.display = 'flex';
+    }
+  }
+  if (e.code === 'KeyT') { shots = hits = score = 0; hud(); }
+  if (e.code === 'Digit1') sw(0);
+  if (e.code === 'Digit2') sw(1);
+  if (e.code === 'Digit3') sw(2);
+  if (e.code === 'Comma') setSens(sens - 0.1);
+  if (e.code === 'Period') setSens(sens + 0.1);
+  if (e.code === 'KeyG' && locked && mode !== 'online') setMode(over || mode === 'range' ? 'wave' : 'range');
+});
+addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'Tab') $('scoreOv').style.display = 'none';
+});
+addEventListener('wheel', (e) => { if (locked) sw((wi + (e.deltaY > 0 ? 1 : 2)) % 3); });
+addEventListener('mousedown', (e) => {
+  if (locked && e.button === 2) mouseR = true;
+  if (locked && e.button === 0) { mouse = true; fireReq = 0.15; }
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouse = false;
+  if (e.button === 2) mouseR = false;
+});
+addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('mousemove', (e) => {
+  if (!locked) return;
+  if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+  P.yaw -= e.movementX * 0.0022 * sens * (camera.fov / 75);
+  P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - e.movementY * 0.0022 * sens * (camera.fov / 75)));
+});
+
+const ov = $('ov');
+initMenu({
+  net,
+  onStartOffline: () => {
+    audio.init();
+    try { renderer.domElement.requestPointerLock(); }
+    catch (e) { $('err').textContent = 'マウスのロックに失敗しました。'; }
+  },
+});
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === renderer.domElement;
+  ov.style.display = locked || mode === 'online' ? 'none' : 'flex';
+  $('pauseOv').style.display = mode === 'online' && !locked ? 'flex' : 'none';
+  if (!locked) {
+    mouse = false; mouseR = false;
+    for (const k of Object.keys(keys)) keys[k] = false;
+  }
+});
+$('btnResume').addEventListener('click', () => {
+  audio.init();
+  try { renderer.domElement.requestPointerLock(); } catch (e) { /* ignore */ }
+});
+$('btnLeaveGame').addEventListener('click', () => net.leaveRoom());
+document.addEventListener('pointerlockerror', () => {
+  $('err').textContent = 'マウスのロックに失敗しました。別タブで開くか、ブラウザを変えて試してください。';
+});
+
+function currentInput() {
+  return {
+    seq: inputSeq++,
+    f: locked ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0,
+    r: locked ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0,
+    sprint: locked && !!keys.ShiftLeft,
+    jump: locked && !!keys.Space,
+    ads: adsT,
+    yaw: P.yaw,
+    pitch: P.pitch,
+    fire: locked && mouse,
+    reload: reloadPressed,
+    rttMs,
+    weapon: wi,
+  };
+}
+
+/* ---- shooting (offline; server takes over in PHASE 5) ---- */
+const ray = new THREE.Raycaster();
+ray.far = 120;
+const decals = [];
+
+function startReload() {
+  if (mode === 'online') { reloadPressed = true; return; }
+  const w = W[wi];
+  if (reload > 0 || swOut > 0 || swDraw > 0 || ammo >= w.mag) return;
+  reload = w.rl;
+  hud();
+}
+
+function shoot() {
+  if (reload > 0 || cd > 0 || swOut > 0 || swDraw > 0) return;
+  if (ammo <= 0) { startReload(); return; }
+  ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = 0.04;
+  heat = Math.min(1, heat + 0.15);
+  P.pitch = Math.min(1.5, P.pitch + W[wi].rec);
+  P.yaw += (Math.random() - 0.5) * 0.004;
+  audio.shot();
+  const w = W[wi];
+  const sp = w.spr + heat * 0.03 * (w.pel > 1 ? 0 : 1) + (Math.hypot(P.vx, P.vz) > 1 ? 0.02 : 0);
+  for (let pi = 0; pi < w.pel; pi++) {
+    camera.updateMatrixWorld(true);
+    ray.setFromCamera(
+      { x: (Math.random() - 0.5) * sp * (1 - adsT * 0.6), y: (Math.random() - 0.5) * sp * (1 - adsT * 0.6) },
+      camera,
+    );
+    const hit = ray.intersectObjects(pickables, false)
+      .find((h) => !(h.object.userData.target && !h.object.userData.target.alive));
+    if (hit) {
+      const t = hit.object.userData.target;
+      const en = hit.object.userData.enemy;
+      if (t) {
+        const head = hit.object.userData.head;
+        t.alive = false; t.down = 0; t.respawn = 2; hits++;
+        score += head ? 100 : 50;
+        $('hm').style.borderColor = head ? '#ff4040' : '#fff';
+        hmT = 0.15;
+      } else if (en) {
+        hitEnemy(en, hit.object.userData.head, w.dmg);
+      } else {
+        const d = new THREE.Mesh(
+          new THREE.SphereGeometry(0.05, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0x1a1a1a }),
+        );
+        const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+        d.position.copy(hit.point).addScaledVector(n, 0.02);
+        scene.add(d);
+        decals.push(d);
+        if (decals.length > 40) {
+          const o = decals.shift();
+          scene.remove(o);
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      }
+    }
+  }
+  if (ammo === 0) startReload();
+  hud();
+}
+
+function hud() {
+  $('ammo').textContent = W[wi].name + '  ' + (reload > 0 || (mode === 'online' && onlineReloading) ? 'リロード中…' : ammo + ' / ∞');
+  const acc = shots ? Math.round((hits / shots) * 100) : 0;
+  $('stats').innerHTML =
+    (mode === 'online' ? 'オンライン ' + onlineCount + '人 / 残り ' + Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0') + '<br>HP ' + Math.max(0, Math.ceil(hp)) + '<br>' : '') +
+    (mode === 'wave' ? 'ウェーブ ' + wave + ' / 残り ' + enemies.length + '<br>HP ' + Math.max(0, Math.ceil(hp)) + '<br>' : '') +
+    'スコア ' + score + '<br>命中率 ' + acc + '% (' + hits + '/' + shots + ')<br>FPS ' + Math.round(fps);
+}
+
+function buildGun() {
+  gunModels.forEach((m, i) => { m.visible = i === wi; });
+  flash.position.set(0, [0.03, 0.05, 0.04][wi], [-0.66, -0.42, -0.78][wi]);
+  flash.scale.setScalar([1, 0.8, 1.7][wi]);
+}
+function sw(i) {
+  if (i === wi || i >= W.length || swOut > 0) return;
+  swTo = i; swOut = 0.15; swDraw = 0; reload = 0;
+  toast(W[i].name);
+  hud();
+}
+function swStep(dt) {
+  if (swOut > 0) {
+    swOut -= dt;
+    if (swOut <= 0) {
+      swOut = 0; am[wi] = ammo; wi = swTo; ammo = am[wi]; reload = 0;
+      buildGun(); swDraw = swDrawMax = W[wi].draw; hud();
+    }
+  } else if (swDraw > 0) {
+    swDraw = Math.max(0, swDraw - dt);
+    if (swDraw === 0 && ammo === 0) startReload();
+  }
+}
+
+/* ---- wave defense (offline) ---- */
+function blocked(x, z) {
+  return boxes.some((b) => x > b.minx - 0.4 && x < b.maxx + 0.4 && z > b.minz - 0.4 && z < b.maxz + 0.4);
+}
+function spawnEnemy() {
+  const { g, body: b, head: h } = buildEnemyMesh();
+  let x, z, n = 0;
+  do {
+    x = (Math.random() * 2 - 1) * 18;
+    z = (Math.random() * 2 - 1) * 18;
+    n++;
+  } while (n < 30 && (Math.hypot(x - P.x, z - P.z) < 14 || blocked(x, z)));
+  g.position.set(x, 0, z);
+  scene.add(g);
+  const e = { g, hp: 100, spd: 2 + wave * 0.25, cd: 0, side: Math.random() < 0.5 ? 1 : -1 };
+  b.userData = { enemy: e, head: false };
+  h.userData = { enemy: e, head: true };
+  pickables.push(b, h);
+  enemies.push(e);
+}
+function rmEnemy(e) {
+  scene.remove(e.g);
+  e.g.children.forEach((c) => {
+    const i = pickables.indexOf(c);
+    if (i >= 0) pickables.splice(i, 1);
+  });
+  const k = enemies.indexOf(e);
+  if (k >= 0) enemies.splice(k, 1);
+}
+function hitEnemy(e, head, dmg) {
+  e.hp -= head ? dmg * HEADSHOT_MULTIPLIER : dmg;
+  hits++;
+  $('hm').style.borderColor = head ? '#ff4040' : '#fff';
+  hmT = 0.15;
+  if (e.hp <= 0) {
+    score += head ? 150 : 100;
+    rmEnemy(e);
+  }
+}
+function setMode(m) {
+  mode = m; over = false; hp = PLAYER.maxHp;
+  W.forEach((w, i) => { am[i] = w.mag; });
+  ammo = W[wi].mag; reload = 0; wave = 0; waveWait = 2; hurtT = 0;
+  P.x = OFFLINE_START.x; P.y = OFFLINE_START.y; P.z = OFFLINE_START.z;
+  P.vx = P.vy = P.vz = 0; P.yaw = 0; P.pitch = 0;
+  enemies.slice().forEach(rmEnemy);
+  targets.forEach((t) => {
+    t.g.visible = m === 'range';
+    t.alive = m === 'range';
+    t.g.rotation.x = 0;
+  });
+  shots = hits = score = 0;
+  hud();
+}
+function waveStep(dt) {
+  if (over) return;
+  for (const e of enemies) {
+    const p = e.g.position;
+    const dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz), s = e.spd * dt;
+    e.g.rotation.y = Math.atan2(dx, dz);
+    e.cd = Math.max(0, e.cd - dt);
+    if (d > 1.2) {
+      let moved = false;
+      if (!blocked(p.x + (dx / d) * s, p.z)) { p.x += (dx / d) * s; moved = true; }
+      if (!blocked(p.x, p.z + (dz / d) * s)) { p.z += (dz / d) * s; moved = true; }
+      if (!moved) {
+        const sx = (-dz / d) * s * e.side, sz = (dx / d) * s * e.side;
+        if (!blocked(p.x + sx, p.z + sz)) { p.x += sx; p.z += sz; }
+        else e.side = -e.side;
+      }
+    } else if (e.cd === 0) {
+      hp -= 10; e.cd = 0.8; hurtT = 0.3; hud();
+    }
+  }
+  if (hp <= 0) {
+    over = true; mouse = false;
+    $('go').innerHTML = 'ゲームオーバー<br><small>到達ウェーブ ' + wave + ' / スコア ' + score + '<br>Gキーで再挑戦</small>';
+    hud();
+  }
+  if (!enemies.length) {
+    waveWait -= dt;
+    if (waveWait <= 0) {
+      wave++;
+      for (let i = 0; i < Math.min(25, 3 + wave * 2); i++) spawnEnemy();
+      waveWait = 3;
+      hud();
+    }
+  }
+}
+
+/* ---- simulation step ---- */
+function step(dt) {
+  simT += dt;
+  const input = currentInput();
+  if (!(mode === 'online' && !onlineAlive)) stepPlayer(P, input, dt, boxes);
+  cd = Math.max(0, cd - dt);
+  heat = Math.max(0, heat - dt * 1.5);
+  if (reload > 0) {
+    reload -= dt;
+    if (reload <= 0) { reload = 0; ammo = W[wi].mag; hud(); }
+  }
+  swStep(dt);
+  fireReq = Math.max(0, fireReq - dt);
+  if (mode !== 'online' && (W[wi].auto ? mouse : fireReq > 0) && !over) shoot();
+  if (mode === 'wave') waveStep(dt);
+  for (const t of (mode === 'range' ? targets : [])) {
+    if (t.alive) {
+      if (t.mv) t.g.position.x = t.x0 + Math.sin(simT * t.mv.sp + t.ph) * t.mv.amp;
+      t.g.rotation.x = 0;
+    } else {
+      t.down = Math.min(1, t.down + dt / 0.25);
+      t.g.rotation.x = (-t.down * Math.PI) / 2;
+      t.respawn -= dt;
+      if (t.respawn <= 0) { t.alive = true; t.g.rotation.x = 0; }
+    }
+  }
+}
+
+/* ---- viewmodel animation helpers ---- */
+function adsBlend() {
+  if (adsT < 0.001) {
+    gun.visible = true;
+    $('scope').style.opacity = 0;
+    $('cross').style.opacity = 1;
+    return;
+  }
+  const A = [[0, -0.1, -0.5], [0, -0.115, -0.5], [0, -0.085, -0.5]][wi];
+  const p = gun.position, r = gun.rotation;
+  p.x += (A[0] - p.x) * adsT;
+  p.y += (A[1] - p.y) * adsT;
+  p.z += (A[2] - p.z) * adsT;
+  r.x *= 1 - adsT * 0.6;
+  r.y *= 1 - adsT;
+  r.z *= 1 - adsT;
+  gun.visible = !(wi === 0 && adsT > 0.8);
+  $('scope').style.opacity = wi === 0 ? Math.max(0, (adsT - 0.8) / 0.2) : 0;
+  $('cross').style.opacity = wi === 0 ? 1 - adsT : 1 - adsT * 0.5;
+}
+function lp(a, b, k) {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+function updHands(p) {
+  const sup = [[0, -0.07, -0.37], [-0.035, -0.1, -0.03], [0, -0.085, pumpM.position.z]][wi];
+  let t = sup;
+  if (reload > 0) {
+    if (wi < 2) {
+      const m = magMs[wi];
+      const o = [0, 0.02][wi], z = [-0.06, -0.035][wi];
+      const y0 = m.userData.y0 + o, hy = y0 - 0.075;
+      const lo = [0, y0 - 0.375, z], far = [0.05, lo[1] - 0.12, z + 0.1];
+      if (p < 0.15) t = lp(sup, [0, hy, z], p / 0.15);
+      else if (p < 0.3) t = [0, m.position.y + o - 0.075, z];
+      else if (p < 0.4) t = lp(lo, far, (p - 0.3) / 0.1);
+      else if (p < 0.5) t = lp(far, lo, (p - 0.4) / 0.1);
+      else if (p < 0.55) t = lo;
+      else if (p < 0.8) t = [0, m.position.y + o - 0.075, z];
+      else if (p < 0.9) t = lp([0, hy, z], sup, (p - 0.8) / 0.1);
+    } else if (p < 0.8) {
+      t = lp([0.03, -0.28, 0.02], [0, -0.07, -0.02], Math.abs(Math.sin((p / 0.8) * Math.PI * 6)));
+    }
+  }
+  lh.position.set(t[0], t[1], t[2]);
+  const rb = $('rb');
+  rb.style.display = reload > 0 ? 'block' : 'none';
+  if (reload > 0) $('rbi').style.width = p * 100 + '%';
+}
+
+/* ---- online (PHASE 4: movement sync) ---- */
+function enterOnline() {
+  mode = 'online';
+  over = false;
+  hp = PLAYER.maxHp;
+  enemies.slice().forEach(rmEnemy);
+  targets.forEach((t) => { t.g.visible = false; t.alive = false; });
+  ov.style.display = 'none';
+  $('pauseOv').style.display = locked ? 'none' : 'flex';
+  toast('オンライン対戦開始');
+  hud();
+}
+function exitOnline() {
+  if (mode !== 'online') return;
+  mode = 'range';
+  remotes.clear();
+  targets.forEach((t) => { t.g.visible = true; t.alive = true; t.g.rotation.x = 0; });
+  $('pauseOv').style.display = 'none';
+  $('deathOv').style.display = 'none';
+  $('scoreOv').style.display = 'none';
+  ov.style.display = locked ? 'none' : 'flex';
+  hud();
+}
+setInterval(() => {
+  if (mode === 'online') net.send({ type: 'ping', t: performance.now() });
+}, 2000);
+net.on('pong', (msg) => {
+  if (typeof msg.t === 'number') rttMs = Math.round(performance.now() - msg.t);
+});
+net.on('gameStart', enterOnline);
+net.on('left', exitOnline);
+net.on('kicked', exitOnline);
+net.on('roomClosed', exitOnline);
+net.on('snapshot', (snap) => {
+  if (mode !== 'online') enterOnline();
+  onlineCount = snap.players.length;
+  lastSnapshot = snap;
+  timeLeft = snap.timeLeft ?? 0;
+  remotes.pushSnapshot(snap, net.you?.id);
+  // Reconcile local prediction against the authoritative position at ack.
+  const me = snap.players.find((pl) => pl.id === net.you?.id);
+  if (!me) return;
+  hp = me.hp;
+  ammo = me.ammo;
+  onlineAlive = me.alive;
+  onlineReloading = me.reloading;
+  if (me.weapon !== wi && swOut <= 0) { wi = me.weapon; buildGun(); }
+  $('deathOv').style.display = me.alive ? 'none' : 'flex';
+  if (!me.alive) $('deathInfo').textContent = 'リスポーンまで ' + me.respawnIn.toFixed(1) + ' 秒';
+  hud();
+  const hist = predHistory.find((h) => h.seq === snap.ack);
+  if (hist) {
+    const dx = me.x - hist.x, dy = me.y - hist.y, dz = me.z - hist.z;
+    const err = Math.hypot(dx, dy, dz);
+    if (err > 3) {
+      P.x = me.x; P.y = me.y; P.z = me.z;
+      P.vx = me.vx; P.vy = me.vy; P.vz = me.vz;
+    } else if (err > 0.05) {
+      P.x += dx; P.y += dy; P.z += dz;
+    }
+  } else if (predHistory.length === 0) {
+    // First snapshot: adopt spawn position.
+    P.x = me.x; P.y = me.y; P.z = me.z;
+    P.yaw = me.yaw; P.pitch = me.pitch;
+    P.vx = P.vy = P.vz = 0;
+  }
+  while (predHistory.length && predHistory[0].seq <= snap.ack) predHistory.shift();
+});
+
+function renderScoreboard(el, players) {
+  const rows = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+  el.replaceChildren();
+  const title = document.createElement('div');
+  title.textContent = 'スコアボード（20キル先取）';
+  title.style.cssText = 'font-weight:700;margin-bottom:8px;text-align:center';
+  el.append(title);
+  rows.forEach((pl, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:space-between;gap:18px;padding:3px 0' +
+      (pl.id === net.you?.id ? ';color:#55d6f5;font-weight:700' : '');
+    const left = document.createElement('span');
+    left.textContent = `${i + 1}. ${pl.name}${pl.alive ? '' : '（復活待ち）'}`;
+    const right = document.createElement('span');
+    right.textContent = `${pl.kills}キル / ${pl.deaths}デス`;
+    row.append(left, right);
+    el.append(row);
+  });
+}
+
+function addTracer(from, to) {
+  const geo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(from.x, from.y, from.z),
+    new THREE.Vector3(to.x, to.y, to.z),
+  ]);
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.85 }));
+  scene.add(line);
+  tracers.push({ line, life: 0.06 });
+}
+
+function killLogLine(text, color = '#fff') {
+  const log = $('killLog');
+  const div = document.createElement('div');
+  div.textContent = text;
+  div.style.color = color;
+  log.prepend(div);
+  while (log.children.length > 5) log.lastChild.remove();
+  setTimeout(() => div.remove(), 5000);
+}
+
+net.on('event', ({ event }) => {
+  if (mode !== 'online' && event.type !== 'matchEnd') return;
+  switch (event.type) {
+    case 'shot': {
+      const mine = event.shooterId === net.you?.id;
+      for (const end of event.endpoints) addTracer(event.origin, end);
+      const dist = Math.hypot(event.origin.x - P.x, event.origin.z - P.z);
+      audio.shot(mine ? 0.3 : Math.max(0.02, 0.3 - dist * 0.008));
+      if (mine) {
+        kick = W[event.weapon].kick;
+        flashT = 0.04;
+        P.pitch = Math.min(1.5, P.pitch + W[event.weapon].rec);
+      }
+      break;
+    }
+    case 'hit':
+      $('hm').style.borderColor = event.head ? '#ff4040' : '#fff';
+      hmT = 0.15;
+      break;
+    case 'damageTaken':
+      hurtT = 0.35;
+      break;
+    case 'kill': {
+      const wname = W[event.weapon]?.name ?? '';
+      killLogLine(
+        `${event.killerName} ▸ ${event.victimName}（${wname}${event.head ? '・ヘッドショット' : ''}）`,
+        event.killerId === net.you?.id ? '#55d6f5' : event.victimId === net.you?.id ? '#ff8080' : '#fff',
+      );
+      break;
+    }
+    case 'matchEnd': {
+      $('endTitle').textContent = event.winnerId === net.you?.id
+        ? '🏆 勝利！'
+        : `試合終了（勝者: ${event.winnerName || 'なし'}）`;
+      renderScoreboard($('endBody'), event.scoreboard.map((r) => ({ ...r, alive: true })));
+      $('endOv').style.display = 'flex';
+      $('deathOv').style.display = 'none';
+      if (document.pointerLockElement) document.exitPointerLock();
+      exitOnline();
+      $('endOv').style.display = 'flex';
+      ov.style.display = 'none';
+      break;
+    }
+  }
+});
+$('btnEndLobby').addEventListener('click', () => {
+  $('endOv').style.display = 'none';
+  ov.style.display = 'flex';
+});
+
+/* ---- frame loop ---- */
+let last = performance.now(), hudT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (dt > 0) fps += (1 / dt - fps) * 0.05;
+  if (locked || mode === 'online') {
+    let rem = dt;
+    while (rem > 1e-6) {
+      const s = Math.min(rem, 1 / 120);
+      step(s);
+      rem -= s;
+    }
+  }
+  if (mode === 'online') {
+    inputSendT -= dt;
+    if (inputSendT <= 0) {
+      inputSendT = 1 / 30;
+      const input = currentInput();
+      predHistory.push({ seq: input.seq, x: P.x, y: P.y, z: P.z });
+      if (predHistory.length > 120) predHistory.shift();
+      net.sendInput(input);
+      reloadPressed = false;
+    }
+    remotes.update(dt);
+  }
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    tracers[i].life -= dt;
+    tracers[i].line.material.opacity = Math.max(0, tracers[i].life / 0.06) * 0.85;
+    if (tracers[i].life <= 0) {
+      scene.remove(tracers[i].line);
+      tracers[i].line.geometry.dispose();
+      tracers[i].line.material.dispose();
+      tracers.splice(i, 1);
+    }
+  }
+  toastT = Math.max(0, toastT - dt);
+  if (toastT === 0) $('toast').style.opacity = 0;
+  kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6][wi]);
+
+  const spdm = Math.hypot(P.vx, P.vz);
+  bobT += dt * spdm * 1.6;
+  const bp = Math.min(1, spdm / 5) * (P.ground ? 1 : 0);
+  const rpP = reload > 0 ? 1 - reload / W[wi].rl : 0;
+  const rp = reload > 0 ? Math.min(1, rpP / 0.15, (1 - rpP) / 0.15) : 0;
+  const dr = swOut > 0 ? (1 - swOut / 0.15) ** 2 : swDraw > 0 ? 1 - (1 - swDraw / swDrawMax) ** 2 : 0;
+  let ry = 0, rz = 0;
+  magMs.forEach((m) => { m.visible = true; m.position.y = m.userData.y0; });
+  if (reload > 0) {
+    if (wi < 2) {
+      const m = magMs[wi], y0 = m.userData.y0;
+      if (rpP < 0.3) m.position.y = y0 - (rpP / 0.3) * 0.3;
+      else if (rpP < 0.55) m.visible = false;
+      else if (rpP < 0.8) m.position.y = y0 - (1 - (rpP - 0.55) / 0.25) * 0.3;
+      if (rpP > 0.8) rz = Math.sin(((rpP - 0.8) / 0.2) * Math.PI) * 0.05;
+    } else if (rpP < 0.8) {
+      ry = -Math.abs(Math.sin((rpP / 0.8) * Math.PI * 6)) * 0.025;
+    }
+  }
+  const sprT = keys.ShiftLeft && spdm > 5 && P.ground && !mouse && cd <= 0 && reload <= 0 ? 1 : 0;
+  sprS += (sprT - sprS) * Math.min(1, dt * (sprT ? 8 : 16));
+  const idl = Math.sin((performance.now() / 1000) * [1.4, 1.8, 1.1][wi]) * [0.003, 0.004, 0.005][wi];
+  updHands(rpP);
+  const adsOn = mouseR && locked && reload <= 0 && swOut <= 0 && swDraw <= 0 && !over;
+  adsT += ((adsOn ? 1 : 0) - adsT) * Math.min(1, dt * (adsOn ? 12 : 16));
+  const tf = 75 + ([40, 60, 65][wi] - 75) * adsT;
+  if (Math.abs(camera.fov - tf) > 0.01) {
+    camera.fov = tf;
+    camera.updateProjectionMatrix();
+  }
+  gun.position.set(
+    0.2 + [0.08, 0.04, 0.1][wi] * dr + Math.sin(bobT) * 0.006 * bp - rp * 0.03 - sprS * [0.04, 0, 0.05][wi],
+    -0.15 + rp * 0.03 - dr * [0.22, 0.18, 0.32][wi] + ry + idl - sprS * 0.05 + Math.abs(Math.cos(bobT)) * 0.005 * bp,
+    -0.65 + kick + rz,
+  );
+  gun.rotation.set(
+    rp * [0.2, 0.3, 0.25][wi] - dr * [0.6, 0.95, 0.45][wi] + kick * [1.5, 4, 3][wi] + sprS * [0.15, 0.3, -0.1][wi],
+    -sprS * [0.35, 0.2, 0.5][wi],
+    rp * [0.15, 0.25, 0.4][wi] + dr * [0.25, 0.1, 0.35][wi],
+  );
+  adsBlend();
+  if (wi === 2) {
+    pumpM.position.z = -0.3 + 0.09 * Math.sin(
+      (reload > 0
+        ? Math.min(1, Math.max(0, (rpP - 0.8) / 0.2))
+        : Math.min(1, Math.max(0, 1 - cd / 0.8))) * Math.PI,
+    );
+  }
+  flashT = Math.max(0, flashT - dt);
+  flash.visible = flashT > 0;
+  hmT = Math.max(0, hmT - dt);
+  $('hm').style.opacity = hmT > 0 ? 1 : 0;
+  hurtT = Math.max(0, hurtT - dt);
+  $('hurt').style.opacity = hurtT * 3;
+  $('go').style.display = over ? 'flex' : 'none';
+  hudT -= dt;
+  if (hudT <= 0) { hud(); hudT = 0.25; }
+  camera.position.set(P.x, P.y + PLAYER.eye, P.z);
+  camera.rotation.set(P.pitch, P.yaw, 0);
+  renderer.autoClear = false;
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.clearDepth();
+  renderer.render(gunScene, gunCam);
+}
+
+hud();
+requestAnimationFrame(frame);

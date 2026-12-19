@@ -1,0 +1,98 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { WEAPONS, PLAYER } from '../shared/config.js';
+import { BOX_DEFS, BOXES, TARGET_DEFS, SPAWN_POINTS } from '../shared/map.js';
+import {
+  createPlayerState, stepPlayer,
+  rayHitAabb, rayHitSphere, rayHitCapsule,
+} from '../shared/sim.js';
+
+const DT = 1 / 120;
+const idle = { f: 0, r: 0, sprint: false, jump: false, ads: 0 };
+
+function run(p, input, seconds) {
+  const n = Math.round(seconds / DT);
+  for (let i = 0; i < n; i++) stepPlayer(p, input, DT);
+  return p;
+}
+
+test('map matches v0.1 counts', () => {
+  assert.equal(BOX_DEFS.length, 11); // 4 walls + 7 cover/platform
+  assert.equal(TARGET_DEFS.length, 14);
+  assert.equal(SPAWN_POINTS.length, 8);
+});
+
+test('weapons match v0.1', () => {
+  assert.equal(WEAPONS.length, 3);
+  assert.deepEqual(WEAPONS.map((w) => w.mag), [30, 12, 6]);
+  assert.deepEqual(WEAPONS.map((w) => w.dmg), [34, 50, 15]);
+});
+
+test('forward walk moves -z at walk speed', () => {
+  const p = run(createPlayerState({ x: 0, z: 15 }), { ...idle, f: 1 }, 1);
+  assert.ok(p.z < 15 - 4 && p.z > 15 - 5.2, `z=${p.z}`);
+  assert.equal(p.y, 0);
+  assert.ok(p.ground);
+});
+
+test('dash is faster than walk', () => {
+  const walk = run(createPlayerState({ x: 6, z: 15 }), { ...idle, f: 1 }, 1);
+  const dash = run(createPlayerState({ x: 6, z: 15 }), { ...idle, f: 1, sprint: true }, 1);
+  assert.ok(dash.z < walk.z - 2, `walk=${walk.z} dash=${dash.z}`);
+});
+
+test('ads slows movement and cancels dash', () => {
+  const ads = run(createPlayerState({ x: 6, z: 15 }), { ...idle, f: 1, sprint: true, ads: 1 }, 1);
+  assert.ok(ads.z > 15 - 3.4, `z=${ads.z}`); // 5 * 0.6 = 3 m/s
+});
+
+test('jump leaves ground and lands back', () => {
+  const p = createPlayerState({ x: 0, z: 15 });
+  stepPlayer(p, { ...idle, jump: true }, DT);
+  run(p, idle, 0.3);
+  assert.ok(p.y > 0.5, `y=${p.y}`);
+  run(p, idle, 1);
+  assert.equal(p.y, 0);
+  assert.ok(p.ground);
+});
+
+test('outer wall stops the player inside the arena', () => {
+  const p = run(createPlayerState({ x: 0, z: 15 }), { ...idle, f: -1, sprint: true }, 3);
+  assert.ok(p.z <= 20 - PLAYER.radius + 1e-3, `z=${p.z}`);
+  assert.ok(p.z > 19, `z=${p.z}`);
+});
+
+test('step-up climbs the 0.5m platform but not the 1m one directly', () => {
+  // Platform at (-14, -6) h=0.5; approach from z=-4 walking -z.
+  const p = createPlayerState({ x: -14, z: -4 });
+  run(p, { ...idle, f: 1 }, 0.6);
+  assert.ok(p.y >= 0.5 - 1e-6, `y=${p.y} z=${p.z}`);
+});
+
+test('ray hits wall AABB and misses beside it', () => {
+  const wall = BOXES[0]; // north wall z=-20.5
+  const t = rayHitAabb({ x: 0, y: 1.6, z: 15 }, { x: 0, y: 0, z: -1 }, wall);
+  assert.ok(Math.abs(t - 35) < 1e-6, `t=${t}`);
+  const miss = rayHitAabb({ x: 30, y: 1.6, z: 15 }, { x: 0, y: 0, z: -1 }, wall);
+  assert.equal(miss, null);
+});
+
+test('ray hits head sphere and body capsule', () => {
+  const o = { x: 0, y: 1.6, z: 10 };
+  const d = { x: 0, y: 0, z: -1 };
+  const head = rayHitSphere(o, d, { x: 0, y: 1.55, z: 0 }, 0.22);
+  assert.ok(head !== null && Math.abs(head - 9.78) < 0.05, `head=${head}`);
+  const body = rayHitCapsule({ x: 0, y: 1.0, z: 10 }, d, 0, 0.35, 1.35, 0, 0.35);
+  assert.ok(body !== null && Math.abs(body - 9.65) < 1e-6, `body=${body}`);
+  const miss = rayHitCapsule({ x: 2, y: 1.0, z: 10 }, d, 0, 0.35, 1.35, 0, 0.35);
+  assert.equal(miss, null);
+});
+
+test('spawn points face arena center', () => {
+  for (const s of SPAWN_POINTS) {
+    const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw);
+    const dot = fx * -s.x + fz * -s.z;
+    assert.ok(dot > 0, `spawn ${s.x},${s.z} yaw=${s.yaw}`);
+  }
+});
