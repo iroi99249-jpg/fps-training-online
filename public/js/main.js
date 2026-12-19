@@ -467,6 +467,25 @@ function hud() {
     $('hpBar').style.background = v > 50 ? '#3dd97b' : v > 25 ? '#d9a83d' : '#d94f3d';
   }
   $('ammo').textContent = W[wi].name + '  ' + (reload > 0 || (mode === 'online' && onlineReloading) ? 'リロード中…' : ammo + ' / ∞');
+  // Weapon slots (bottom right): selected weapon highlighted.
+  const slots = $('weaponSlots');
+  if (!slots.children.length) {
+    for (let i = 0; i < W.length; i++) {
+      const d = document.createElement('div');
+      d.style.cssText = 'min-width:150px;padding:6px 10px;border-radius:8px;background:rgba(17,21,28,.55);border:1px solid rgba(255,255,255,.25);font-size:14px;text-align:right;text-shadow:0 0 4px #000;transition:all .12s';
+      slots.append(d);
+    }
+  }
+  for (let i = 0; i < W.length; i++) {
+    const d = slots.children[i];
+    const selected = i === wi;
+    const ammoText = selected ? ` ${ammo}` : '';
+    d.textContent = `${i + 1}  ${W[i].name}${ammoText}`;
+    d.style.borderColor = selected ? '#55d6f5' : 'rgba(255,255,255,.25)';
+    d.style.background = selected ? 'rgba(85,214,245,.28)' : 'rgba(17,21,28,.55)';
+    d.style.opacity = selected ? '1' : '0.65';
+    d.style.fontWeight = selected ? '700' : '400';
+  }
   const acc = shots ? Math.round((hits / shots) * 100) : 0;
   $('stats').innerHTML =
     (mode === 'online' ? 'オンライン ' + onlineCount + '人 / 残り ' + Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0') + '<br>HP ' + Math.max(0, Math.ceil(hp)) + '<br>' : '') +
