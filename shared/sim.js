@@ -117,11 +117,17 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     const spd = (crouch ? 2.6
       : input.sprint && ads < 0.1 ? PLAYER.dashSpeed : PLAYER.walkSpeed) * (1 - ads * 0.4);
     if (input.jump && speed > spd) {
-      // Bunny hop: jumping the moment you land keeps your momentum;
-      // only gentle steering applies.
+      // Bunny hop: jumping the moment you land keeps your momentum.
+      // Steering only bends direction, never adds speed.
       if (l > 0) {
-        p.vx += wx * 8 * dt;
-        p.vz += wz * 8 * dt;
+        let dirx = p.vx / speed;
+        let dirz = p.vz / speed;
+        const bend = Math.min(1, dt * 3);
+        dirx += (wx - dirx) * bend;
+        dirz += (wz - dirz) * bend;
+        const dl = Math.hypot(dirx, dirz) || 1;
+        p.vx = (dirx / dl) * speed;
+        p.vz = (dirz / dl) * speed;
       }
     } else {
       const k = Math.min(1, dt * 12);
@@ -133,10 +139,19 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     // up to sprint speed in that direction, so turning in the air works
     // and slide-jump momentum is preserved.
     const spd = PLAYER.dashSpeed;
+    const speedBefore = Math.hypot(p.vx, p.vz);
     const proj = p.vx * wx + p.vz * wz;
     const add = Math.min(32 * dt, Math.max(0, spd - proj));
     p.vx += wx * add;
     p.vz += wz * add;
+    // Above sprint speed, strafing may turn you but not accelerate you:
+    // bunny hopping maintains speed, it does not build it without limit.
+    const speedAfter = Math.hypot(p.vx, p.vz);
+    const cap = Math.max(spd, speedBefore);
+    if (speedAfter > cap) {
+      p.vx = (p.vx / speedAfter) * cap;
+      p.vz = (p.vz / speedAfter) * cap;
+    }
   }
 
   // Crouch amount for camera / avatar height.

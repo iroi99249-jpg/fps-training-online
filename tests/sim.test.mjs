@@ -175,3 +175,19 @@ test('slide speed only decreases while holding forward', () => {
     prev = cur;
   }
 });
+
+test('repeated bunny hops with strafing do not build speed', () => {
+  const p = createPlayerState({ x: 0, z: 15, yaw: 0 });
+  p.vz = -10.5;
+  let maxSpeed = 0;
+  for (let hop = 0; hop < 8; hop++) {
+    // Jump, air-strafe sideways, land, repeat.
+    stepPlayer(p, { f: 1, r: 1, sprint: true, jump: true }, 1 / 60);
+    for (let i = 0; i < 90 && !p.ground; i++) {
+      p.yaw += 0.01;
+      stepPlayer(p, { f: 1, r: 1, sprint: true, jump: true }, 1 / 60);
+      maxSpeed = Math.max(maxSpeed, Math.hypot(p.vx, p.vz));
+    }
+  }
+  assert.ok(maxSpeed <= 10.6, `maxSpeed ${maxSpeed}`);
+});
