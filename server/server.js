@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { RoomManager, RoomError } from './rooms.js';
 import { RoomGame, TICK_RATE, SNAPSHOT_EVERY } from './game.js';
+import { createAccountService } from './account.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -50,12 +51,20 @@ async function serveStatic(req, res) {
   }
 }
 
-export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 5_000 } = {}) {
+export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 5_000, account = createAccountService() } = {}) {
   const rooms = new RoomManager({ graceMs });
   const sockets = new Map(); // memberId -> ws
   const games = new Map(); // room code -> RoomGame
 
-  const httpServer = createServer(serveStatic);
+  const httpServer = createServer(async (req, res) => {
+    try {
+      if (await account.handle(req, res)) return;
+    } catch {
+      if (!res.headersSent) res.writeHead(500).end('error');
+      return;
+    }
+    serveStatic(req, res);
+  });
   const wss = new WebSocketServer({
     server: httpServer,
     maxPayload: 4096,
@@ -122,7 +131,8 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
         break;
       case 'createRoom': {
         if (ws.memberId) throw new RoomError('already_in_room', 'すでにルームに参加しています');
-        const { room, member } = rooms.createRoom({ name: msg.name, isPublic: msg.isPublic });
+        const { room, member } = rooms.createRoom({ name: ws.account?.name ?? msg.name, isPublic: msg.isPublic });
+        member.discordId = ws.account?.id ?? null;
         bindMember(ws, room, member);
         break;
       }
@@ -133,12 +143,13 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
         }
         let joined;
         try {
-          joined = rooms.joinRoom({ code: msg.code, name: msg.name });
+          joined = rooms.joinRoom({ code: msg.code, name: ws.account?.name ?? msg.name });
         } catch (err) {
           ws.failedJoins = (ws.failedJoins ?? 0) + 1;
           throw err;
         }
         const { room, member } = joined;
+        member.discordId = ws.account?.id ?? null;
         bindMember(ws, room, member);
         notice(room, `${member.name} が参加しました`);
         break;
@@ -229,8 +240,9 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
     }
   }
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     ws.memberId = null;
+    ws.account = account.sessionFromRequest(req);
     ws.isAlive = true;
     ws.msgWindow = [];
     ws.on('pong', () => { ws.isAlive = true; });
@@ -316,6 +328,20 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
         }
       }
       if (ended) {
+        const results = [];
+        for (const m of room.members.values()) {
+          const gp = game.players.get(m.id);
+          if (m.discordId && gp) {
+            results.push({
+              id: m.discordId, name: m.name,
+              kills: gp.kills, deaths: gp.deaths,
+              won: game.winnerId === m.id,
+            });
+          }
+        }
+        if (results.length) {
+          account.store.recordMatch(results).catch(() => { /* stats are best-effort */ });
+        }
         room.phase = 'lobby';
         games.delete(code);
         broadcastRoom(room);

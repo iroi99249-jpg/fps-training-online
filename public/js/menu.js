@@ -4,6 +4,34 @@
 const $ = (id) => document.getElementById(id);
 
 export function initMenu({ net, onStartOffline }) {
+  // Discord account: show login button or account stats.
+  fetch('/api/me').then((r) => r.json()).then((data) => {
+    if (!data.configured) return;
+    if (!data.account) {
+      const btn = $('btnDiscordLogin');
+      btn.style.display = '';
+      btn.addEventListener('click', () => { location.href = '/auth/login'; });
+      return;
+    }
+    const a = data.account;
+    const info = $('accountInfo');
+    info.replaceChildren();
+    const span = document.createElement('span');
+    span.textContent = a.matches !== undefined
+      ? `${a.name}（${a.matches}試合 / ${a.wins}勝 / ${a.kills}キル / ${a.deaths}デス）`
+      : a.name;
+    const logout = document.createElement('button');
+    logout.textContent = 'ログアウト';
+    logout.addEventListener('click', () => { location.href = '/auth/logout'; });
+    info.append(span, logout);
+    const nameInput = $('nameInput');
+    nameInput.value = a.name;
+    nameInput.disabled = true;
+    if (a.settings) {
+      addEventListener('account-settings-ready', () => {}, { once: true });
+      window.dispatchEvent(new CustomEvent('account-settings', { detail: a.settings }));
+    }
+  }).catch(() => { /* guest mode */ });
   const status = $('onlineStatus');
   const notice = $('lobbyNotice');
 

@@ -98,6 +98,7 @@ function setSens(v) {
   $('ps').value = sens;
   try { localStorage.setItem('sens', sens); } catch (e) { /* ignore */ }
   toast('感度 ' + sens.toFixed(1));
+  queueSaveSettings();
 }
 $('ss').value = sens;
 $('sv').textContent = sens.toFixed(1);
@@ -126,11 +127,13 @@ $('fs').addEventListener('input', (e) => {
   baseFov = parseInt(e.target.value, 10);
   try { localStorage.setItem('fov', baseFov); } catch (err) { /* ignore */ }
   applySettings();
+  queueSaveSettings();
 });
 $('vs').addEventListener('input', (e) => {
   volumePct = parseInt(e.target.value, 10);
   try { localStorage.setItem('volume', volumePct); } catch (err) { /* ignore */ }
   applySettings();
+  queueSaveSettings();
 });
 applySettings();
 
@@ -183,6 +186,7 @@ $('wheelMode').value = wheelMode;
 $('wheelMode').addEventListener('change', (e) => {
   wheelMode = e.target.value;
   try { localStorage.setItem('wheelMode', wheelMode); } catch (err) { /* ignore */ }
+  queueSaveSettings();
 });
 let lurchT = 0; // tap-strafe forward input window
 $('set').addEventListener('click', (e) => e.stopPropagation());
@@ -194,6 +198,7 @@ addEventListener('keydown', (e) => {
     if (e.code !== 'Escape') {
       binds[capturingBind] = e.code;
       try { localStorage.setItem('binds', JSON.stringify(binds)); } catch (err) { /* ignore */ }
+      queueSaveSettings();
     }
     capturingBind = null;
     renderBinds();
@@ -247,6 +252,36 @@ addEventListener('mousemove', (e) => {
   if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
   P.yaw -= e.movementX * 0.0022 * sens * (camera.fov / 75);
   P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - e.movementY * 0.0022 * sens * (camera.fov / 75)));
+});
+
+// Account settings sync (Discord login): load on login, save on change.
+let saveSettingsTimer = null;
+function queueSaveSettings() {
+  clearTimeout(saveSettingsTimer);
+  saveSettingsTimer = setTimeout(() => {
+    fetch('/api/settings', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sens, baseFov, volumePct, binds, wheelMode }),
+    }).catch(() => { /* guest mode */ });
+  }, 800);
+}
+addEventListener('account-settings', (e) => {
+  const s = e.detail ?? {};
+  if (typeof s.sens === 'number') setSens(s.sens);
+  if (typeof s.baseFov === 'number') baseFov = Math.max(60, Math.min(110, s.baseFov));
+  if (typeof s.volumePct === 'number') volumePct = Math.max(0, Math.min(100, s.volumePct));
+  if (s.binds) {
+    for (const [action] of BIND_ACTIONS) {
+      if (typeof s.binds[action] === 'string') binds[action] = s.binds[action];
+    }
+    renderBinds();
+  }
+  if (s.wheelMode === 'strafe' || s.wheelMode === 'weapon') {
+    wheelMode = s.wheelMode;
+    $('wheelMode').value = wheelMode;
+  }
+  applySettings();
 });
 
 const ov = $('ov');

@@ -275,6 +275,7 @@ export class RoomGame {
   }
 
   finish(winnerId) {
+    this.winnerId = winnerId;
     if (this.finished) return;
     this.finished = true;
     this.emit({ type: 'matchEnd', winnerId, scoreboard: this.scoreboard() });
