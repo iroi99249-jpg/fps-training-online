@@ -213,3 +213,29 @@ test('air: tap-strafe lurch bends trajectory toward view', () => {
   }
   assert.ok(p.vx < -3, `vx ${p.vx}`);
 });
+
+test('wall bounce only once per airborne period (no wall climbing)', () => {
+  const p = createPlayerState({ x: 19.4, y: 1, z: 0, yaw: -Math.PI / 2 });
+  p.ground = false;
+  p.vx = 8;
+  // Hit the east wall, bounce, then try to bounce again mid-air.
+  for (let i = 0; i < 10 && p.wallT <= 0; i++) stepPlayer(p, { f: 0, r: 0 }, 1 / 60);
+  stepPlayer(p, { f: 0, r: 0, jump: true }, 1 / 60);
+  const vyAfterBounce = p.vy;
+  assert.ok(vyAfterBounce > 5, `vy ${vyAfterBounce}`);
+  p.wallT = 0.25; // pretend we touched the wall again
+  stepPlayer(p, { f: 0, r: 0, jump: false }, 1 / 60);
+  const vyBefore = p.vy;
+  stepPlayer(p, { f: 0, r: 0, jump: true }, 1 / 60);
+  assert.ok(p.vy < vyBefore, `vy rose again ${vyBefore} -> ${p.vy}`);
+});
+
+test('standing on a box edge keeps y stable', () => {
+  const p = createPlayerState({ x: -8, y: 1.6, z: 2, yaw: 0 });
+  const ys = [];
+  for (let i = 0; i < 60; i++) {
+    stepPlayer(p, { f: 0, r: 0 }, 1 / 120);
+    ys.push(p.y);
+  }
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 0.01, `y range ${Math.min(...ys)}..${Math.max(...ys)}`);
+});

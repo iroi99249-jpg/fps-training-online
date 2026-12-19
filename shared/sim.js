@@ -10,7 +10,7 @@ export function createPlayerState(start = {}) {
     x: start.x ?? 0, y: start.y ?? 0, z: start.z ?? 0,
     vx: 0, vy: 0, vz: 0,
     ground: true,
-    sliding: false, slideT: 0, crouchAmt: 0, crouchPrev: false, slideCd: 0, jumpPrev: false,
+    sliding: false, slideT: 0, crouchAmt: 0, crouchPrev: false, slideCd: 0, jumpPrev: false, wallBounceUsed: false,
     wallNx: 0, wallNz: 0, wallT: 0,
     yaw: start.yaw ?? 0, pitch: start.pitch ?? 0,
   };
@@ -172,14 +172,18 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
   const crouchTarget = crouch || p.sliding ? 1 : 0;
   p.crouchAmt += (crouchTarget - p.crouchAmt) * Math.min(1, dt * 14);
 
-  p.vy -= PLAYER.gravity * dt;
+  if (p.ground) p.wallBounceUsed = false;
+  // Stick to the ground instead of gravity-bouncing on box edges,
+  // which made the view jitter when standing on a corner.
+  if (p.ground && !input.jump) p.vy = Math.min(p.vy, 0);
+  else p.vy -= PLAYER.gravity * dt;
   if (input.jump && p.ground) {
     // Slide jump and normal jump both keep horizontal momentum.
     p.vy = PLAYER.jumpVelocity;
     p.ground = false;
     if (p.sliding) p.slideCd = 0.9;
     p.sliding = false;
-  } else if (input.jump && !p.jumpPrev && !p.ground && p.wallT > 0) {
+  } else if (input.jump && !p.jumpPrev && !p.ground && p.wallT > 0 && !p.wallBounceUsed) {
     // Wall bounce: a fresh jump press against a wall bounces off it.
     // (Holding jump for bunny hops must not trigger this.)
     const tangentX = p.vx * Math.abs(p.wallNz);
@@ -188,6 +192,7 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
     p.vx = p.wallNx * 7.5 + tangentX * 0.4;
     p.vz = p.wallNz * 7.5 + tangentZ * 0.4;
     p.wallT = 0;
+    p.wallBounceUsed = true; // once per airborne period: no wall climbing
   }
   p.jumpPrev = !!input.jump;
   movePlayer(p, dt, boxes);
