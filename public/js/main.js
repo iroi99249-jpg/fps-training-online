@@ -247,13 +247,35 @@ function startReload() {
   hud();
 }
 
+// Fixed recoil patterns: mostly upward, with a deterministic sideways
+// drift (positive = right) that repeats every cycle, so it can be learned
+// and pulled against. Burst index resets after a short pause.
+const RECOIL_YAW_PATTERN = [
+  [0, 0.35, 0.55, 0.3, -0.15, -0.5, -0.55, -0.25, 0.1, 0.45, -0.35, -0.1], // rifle
+  [0.4, -0.3, 0.25, -0.45, 0.35, -0.2], // pistol
+  [0.3, -0.25, 0.35, -0.3], // shotgun
+];
+let recoilIndex = 0;
+let recoilWeapon = -1;
+let lastShotAt = 0;
+function applyRecoil(weaponIdx) {
+  const now = performance.now();
+  if (weaponIdx !== recoilWeapon || now - lastShotAt > 450) recoilIndex = 0;
+  recoilWeapon = weaponIdx;
+  lastShotAt = now;
+  const rec = W[weaponIdx].rec;
+  const pattern = RECOIL_YAW_PATTERN[weaponIdx];
+  P.pitch = Math.min(1.5, P.pitch + rec);
+  P.yaw -= pattern[recoilIndex % pattern.length] * rec * 0.7;
+  recoilIndex++;
+}
+
 function shoot() {
   if (reload > 0 || cd > 0 || swOut > 0 || swDraw > 0) return;
   if (ammo <= 0) { startReload(); return; }
   ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = 0.04;
   heat = Math.min(1, heat + 0.15);
-  P.pitch = Math.min(1.5, P.pitch + W[wi].rec);
-  P.yaw += (Math.random() - 0.5) * 0.004;
+  applyRecoil(wi);
   audio.shot();
   const w = W[wi];
   const sp = w.spr + heat * 0.03 * (w.pel > 1 ? 0 : 1) + (Math.hypot(P.vx, P.vz) > 1 ? 0.02 : 0);
@@ -647,7 +669,7 @@ net.on('event', ({ event }) => {
       if (mine) {
         kick = W[event.weapon].kick;
         flashT = 0.04;
-        P.pitch = Math.min(1.5, P.pitch + W[event.weapon].rec);
+        applyRecoil(event.weapon);
       }
       break;
     }
