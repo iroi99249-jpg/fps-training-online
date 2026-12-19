@@ -244,7 +244,7 @@ test('ws: shooting syncs shot/kill events and HP', async () => {
   a.close(); b.close();
 });
 
-test('shotgun pellets do not reach beyond 18m', () => {
+test('shotgun pellets do not reach beyond 12m', () => {
   const { game, a, b } = duel();
   a.weapon = 2;
   a.state.x = 17; a.state.z = 15;
@@ -256,7 +256,7 @@ test('shotgun pellets do not reach beyond 18m', () => {
 test('shotgun damage falls off with distance', () => {
   const { game, a, b } = duel();
   a.weapon = 2;
-  b.state.z = 3; // 12m: falloff zone
+  b.state.z = 6; // 9m: falloff zone
   fire(game, 'a', 1, { weapon: 2 });
   assert.ok(b.hp < 100 && b.hp > 100 - 13 * 8, `hp ${b.hp}`);
 });

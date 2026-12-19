@@ -24,7 +24,7 @@ export const ONLINE_FIRE_INTERVAL = [0.1, 0.2, 0.8];
 export const ONLINE_RANGE = [
   { maxRange: 60, falloffStart: 35, minFactor: 0.7 },
   { maxRange: 45, falloffStart: 25, minFactor: 0.6 },
-  { maxRange: 18, falloffStart: 8, minFactor: 0.3 },
+  { maxRange: 12, falloffStart: 6, minFactor: 0.25 },
 ];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -38,6 +38,7 @@ export function sanitizeInput(msg) {
     sprint: !!msg.sprint,
     jump: !!msg.jump,
     crouch: !!msg.crouch,
+    lurch: !!msg.lurch,
     ads: clamp(finite(msg.ads), 0, 1),
     yaw: finite(msg.yaw),
     pitch: clamp(finite(msg.pitch), -1.5, 1.5),
@@ -48,7 +49,7 @@ export function sanitizeInput(msg) {
   };
 }
 
-const IDLE_INPUT = { seq: -1, f: 0, r: 0, sprint: false, jump: false, crouch: false, ads: 0, yaw: 0, pitch: 0, weapon: 0, fire: false, reload: false, rttMs: 0 };
+const IDLE_INPUT = { seq: -1, f: 0, r: 0, sprint: false, jump: false, crouch: false, lurch: false, ads: 0, yaw: 0, pitch: 0, weapon: 0, fire: false, reload: false, rttMs: 0 };
 
 export class RoomGame {
   constructor({ matchSeconds = MATCH_SECONDS, killLimit = KILL_LIMIT, respawnSeconds = RESPAWN_SECONDS, rng = Math.random } = {}) {

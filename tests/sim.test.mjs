@@ -125,7 +125,7 @@ test('air strafe turns velocity toward wish direction', () => {
   const p = createPlayerState({ x: 0, y: 5, z: 15, yaw: Math.PI / 2 });
   p.ground = false;
   p.vz = -10;
-  for (let i = 0; i < 30; i++) stepPlayer(p, { f: 1, r: 0 }, 1 / 60);
+  for (let i = 0; i < 30; i++) stepPlayer(p, { f: 1, r: 0, lurch: true }, 1 / 60);
   assert.ok(p.vx < -3, `vx ${p.vx}`);
   assert.ok(Math.hypot(p.vx, p.vz) > 8, `speed ${Math.hypot(p.vx, p.vz)}`);
 });
@@ -190,4 +190,26 @@ test('repeated bunny hops with strafing do not build speed', () => {
     }
   }
   assert.ok(maxSpeed <= 10.6, `maxSpeed ${maxSpeed}`);
+});
+
+test('air: forward + mouse turn alone keeps flying straight', () => {
+  const p = createPlayerState({ x: 0, y: 5, z: 15, yaw: 0 });
+  p.ground = false;
+  p.vz = -10;
+  for (let i = 0; i < 30; i++) {
+    p.yaw += 0.03; // turning the view
+    stepPlayer(p, { f: 1, r: 0, sprint: true }, 1 / 60);
+  }
+  assert.ok(Math.abs(p.vx) < 0.01, `vx ${p.vx}`);
+  assert.ok(Math.abs(p.vz + 10) < 0.01, `vz ${p.vz}`);
+});
+
+test('air: tap-strafe lurch bends trajectory toward view', () => {
+  const p = createPlayerState({ x: 0, y: 5, z: 15, yaw: Math.PI / 2 });
+  p.ground = false;
+  p.vz = -10;
+  for (let i = 0; i < 20; i++) {
+    stepPlayer(p, { f: 1, r: 0, sprint: true, lurch: true }, 1 / 60);
+  }
+  assert.ok(p.vx < -3, `vx ${p.vx}`);
 });

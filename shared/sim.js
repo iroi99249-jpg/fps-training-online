@@ -134,8 +134,22 @@ export function stepPlayer(p, input, dt, boxes = BOXES) {
       p.vx += (wx * spd - p.vx) * k;
       p.vz += (wz * spd - p.vz) * k;
     }
-  } else if (l > 0) {
-    // Air strafe (Apex/Quake style): accelerate along the wish direction
+  } else if (l > 0 && !input.lurch && input.r === 0) {
+    // Forward-only in the air: accelerate along your current direction
+    // (or the wish direction from standstill), never bend the trajectory.
+    const spd = PLAYER.dashSpeed;
+    const cur = Math.hypot(p.vx, p.vz);
+    if (cur < spd) {
+      const dirx = cur > 1 ? p.vx / cur : wx;
+      const dirz = cur > 1 ? p.vz / cur : wz;
+      const add = Math.min(32 * dt, spd - cur);
+      p.vx += dirx * add;
+      p.vz += dirz * add;
+    }
+  } else if (l > 0 && (input.lurch || input.r !== 0)) {
+    // Air strafe (Apex style): only strafing keys or a tap-strafe lurch
+    // bend your trajectory. Holding forward and moving the mouse alone
+    // keeps you flying straight by inertia. accelerate along the wish direction
     // up to sprint speed in that direction, so turning in the air works
     // and slide-jump momentum is preserved.
     const spd = PLAYER.dashSpeed;

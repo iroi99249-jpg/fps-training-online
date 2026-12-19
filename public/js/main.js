@@ -288,6 +288,7 @@ function currentInput() {
     sprint: locked && !!keys[binds.sprint],
     jump: locked && !!keys[binds.jump],
     crouch: locked && !!(keys[binds.crouch] || keys.KeyC),
+    lurch: locked && lurchT > 0,
     ads: adsT,
     yaw: P.yaw,
     pitch: P.pitch,
