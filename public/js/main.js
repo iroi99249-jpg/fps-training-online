@@ -500,7 +500,9 @@ net.on('snapshot', (snap) => {
   ammo = me.ammo;
   onlineAlive = me.alive;
   onlineReloading = me.reloading;
-  if (me.weapon !== wi && swOut <= 0) { wi = me.weapon; buildGun(); }
+  // Do not force the local weapon from snapshots: the client initiates
+  // switches and the server follows; forcing here reverted switches
+  // before the server had processed them.
   $('deathOv').style.display = me.alive ? 'none' : 'flex';
   if (!me.alive) $('deathInfo').textContent = 'リスポーンまで ' + me.respawnIn.toFixed(1) + ' 秒';
   hud();
@@ -512,7 +514,7 @@ net.on('snapshot', (snap) => {
   if (!hasSpawned || justRespawned) {
     P.x = me.x; P.y = me.y; P.z = me.z;
     P.vx = me.vx; P.vy = me.vy; P.vz = me.vz;
-    if (!hasSpawned) { P.yaw = me.yaw; P.pitch = me.pitch; }
+    if (!hasSpawned) { P.yaw = me.yaw; P.pitch = me.pitch; wi = me.weapon; buildGun(); }
     renderPrev.x = P.x; renderPrev.y = P.y; renderPrev.z = P.z;
     inputBuffer.length = 0;
     hasSpawned = true;
@@ -605,6 +607,7 @@ net.on('event', ({ event }) => {
       hurtT = 0.35;
       break;
     case 'kill': {
+      remotes.hideDead(event.victimId);
       const wname = W[event.weapon]?.name ?? '';
       killLogLine(
         `${event.killerName} ▸ ${event.victimName}（${wname}${event.head ? '・ヘッドショット' : ''}）`,

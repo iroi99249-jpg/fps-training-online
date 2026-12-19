@@ -70,12 +70,20 @@ export class RemotePlayers {
     this.avatars = new Map(); // id -> avatar
     this.buffer = []; // { t, players: Map id -> snapshot player }
     this.colorIdx = new Map();
+    this.deadIds = new Set(); // hidden instantly on kill event, before snapshot
   }
 
   clear() {
     for (const av of this.avatars.values()) this.scene.remove(av.g);
     this.avatars.clear();
     this.buffer = [];
+    this.deadIds.clear();
+  }
+
+  hideDead(id) {
+    this.deadIds.add(id);
+    const av = this.avatars.get(id);
+    if (av) av.g.visible = false;
   }
 
   pushSnapshot(snapshot, selfId) {
@@ -96,6 +104,9 @@ export class RemotePlayers {
         this.scene.add(av.g);
         this.avatars.set(id, av);
       }
+    }
+    for (const [id, p] of players) {
+      if (p.alive) this.deadIds.delete(id);
     }
     for (const [id, av] of this.avatars) {
       if (!players.has(id)) {
@@ -132,7 +143,7 @@ export class RemotePlayers {
       }
       av.g.rotation.y = lerpAngle(pa.yaw, pb.yaw, k);
       av.aim.rotation.x = lerp(pa.pitch, pb.pitch, k);
-      av.g.visible = pb.connected;
+      av.g.visible = pb.connected && pb.alive && !this.deadIds.has(id);
       // Walk swing from horizontal speed.
       const speed = Math.hypot(pb.vx, pb.vz);
       av.walkPhase += dt * speed * 1.8;
