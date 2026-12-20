@@ -53,6 +53,10 @@ let knifeRoot = null;
 let slashFlip = false;
 let pendingStab = false;
 let stabFireUntil = 0;
+// Knife hit timing: the attack lands when the blade reaches its deepest
+// point (Slash hit frame 0.30s, Stab peak 0.34s), not on click.
+let knifeAttackAt = 0;
+let knifeAnimPlayed = false;
 function playKnife(name, loop = false) {
   const action = knifeActions[name];
   if (!action) return;
@@ -286,9 +290,16 @@ addEventListener('wheel', (e) => {
 addEventListener('mousedown', (e) => {
   if (locked && e.button === 2) {
     mouseR = true;
-    if (wi === 3 && !over) { pendingStab = true; playKnife('Stab'); fireReq = 0.15; stabFireUntil = performance.now() + 120; }
+    if (wi === 3 && !over) { pendingStab = true; knifeAnimPlayed = true; playKnife('Stab'); knifeAttackAt = performance.now() + 340; }
   }
-  if (locked && e.button === 0) { mouse = true; fireReq = 0.15; }
+  if (locked && e.button === 0) {
+    mouse = true;
+    if (wi === 3 && !over) {
+      pendingStab = false; knifeAnimPlayed = true;
+      slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B');
+      knifeAttackAt = performance.now() + 300;
+    } else fireReq = 0.15;
+  }
 });
 addEventListener('mouseup', (e) => {
   if (e.button === 0) mouse = false;
@@ -407,7 +418,7 @@ function currentInput() {
     ads: adsT,
     yaw: P.yaw,
     pitch: P.pitch,
-    fire: locked && (mouse || performance.now() < stabFireUntil),
+    fire: locked && ((wi !== 3 && mouse) || performance.now() < stabFireUntil),
     reload: reloadPressed,
     rttMs,
     weapon: wi,
@@ -554,7 +565,10 @@ function shoot() {
   if (reload > 0 || cd > 0 || swOut > 0 || swDraw > 0) return;
   if (ammo <= 0) { startReload(); return; }
   const pendingStabWas = pendingStab;
-  if (wi === 3) { if (!pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); } pendingStab = false; }
+  if (wi === 3) {
+    if (!knifeAnimPlayed && !pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); }
+    pendingStab = false; knifeAnimPlayed = false;
+  }
   if (wi !== 3) ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = wi === 3 ? 0 : 0.04;
   heat = Math.min(1, heat + 0.15);
   applyRecoil(wi);
@@ -655,6 +669,7 @@ function buildGun() {
 function sw(i) {
   if (i === wi || i >= W.length || swOut > 0) return;
   swTo = i; swOut = 0.15; swDraw = 0; reload = 0;
+  knifeAttackAt = 0; // switching cancels a pending knife hit
   toast(W[i].name);
   hud();
 }
@@ -776,6 +791,10 @@ function step(dt) {
   }
   swStep(dt);
   fireReq = Math.max(0, fireReq - dt);
+  if (knifeAttackAt && performance.now() >= knifeAttackAt) {
+    knifeAttackAt = 0;
+    if (wi === 3) { fireReq = 0.15; stabFireUntil = performance.now() + 120; }
+  }
   if (mode !== 'online' && (W[wi].auto ? mouse : fireReq > 0) && !over) shoot();
   if (mode === 'wave') waveStep(dt);
   for (const t of (mode === 'range' ? targets : [])) {
@@ -1002,8 +1021,8 @@ net.on('event', ({ event }) => {
       if (event.weapon !== 3) audio.shot(mine ? 0.3 : Math.max(0.02, 0.3 - dist * 0.008));
       if (mine) {
         kick = W[event.weapon].kick;
-        if (event.weapon === 3 && !pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); }
-        if (event.weapon === 3) pendingStab = false;
+        if (event.weapon === 3 && !knifeAnimPlayed && !pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); }
+        if (event.weapon === 3) { pendingStab = false; knifeAnimPlayed = false; }
         flashT = 0.04;
         applyRecoil(event.weapon);
       }
