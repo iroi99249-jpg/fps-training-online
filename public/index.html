@@ -72,9 +72,8 @@ canvas{display:block}
 <div id="ov"><h1>射撃訓練場 ONLINE</h1>
 <div id="menuMain">
 <p>頭を狙うと100点、体は50点。動く的もあります。Gキーでウェーブ防衛モード。</p>
-<p><button id="btnOffline">オフライン訓練を開始</button></p>
+<p><button id="btnOffline">オフライン訓練を開始</button> <button id="btnSettings">設定</button></p>
 <p id="accountArea"><button id="btnDiscordLogin" style="display:none;background:#5865F2;color:#fff">Discordでログイン</button><span id="accountInfo"></span></p>
-<p id="help2" style="font-size:12px;max-width:640px;line-height:1.8;opacity:.7"></p>
 <p style="margin-top:14px">名前 <input id="nameInput" type="text" maxlength="16" placeholder="プレイヤー"></p>
 <p id="mapRow" style="display:none">マップ <select id="mapSelect" style="font-size:15px;max-width:220px"></select> <button id="btnEditor">マップエディタ</button></p>
 <p><button id="btnCreatePublic">公開ルーム作成</button><button id="btnCreatePrivate">非公開ルーム作成</button></p>
@@ -93,7 +92,7 @@ canvas{display:block}
 <p><button id="btnStart" style="display:none">ゲーム開始（ホスト）</button></p><p id="lobbyWait" style="opacity:.75;font-size:13px">ホストの開始を待っています…</p>
 <p><button id="btnLeave">退出</button><button id="btnCloseRoom" style="display:none">ルームを閉じる（ホスト）</button></p>
 </div>
-<div id="set" style="margin:14px 0;font-size:15px">マウス感度 <input id="ss" type="range" min="0.1" max="5" step="0.1" value="1" style="vertical-align:middle;width:200px"> <b id="sv">1.0</b><div style="font-size:12px;opacity:.7;margin-top:4px">プレイ中は , (下げる) と . (上げる) でも変更できます</div></div><p id="err" style="color:#ffb4a8"></p></div>
+<p id="err" style="color:#ffb4a8"></p></div>
 <div id="hpWrap" style="position:fixed;display:none;pointer-events:none"><b id="hpText">100</b><span id="hpBarWrap"><span id="hpBar" style="width:100%"></span></span></div>
 <div id="killLog" style="position:fixed;right:16px;top:12px;text-align:right;font-size:14px;line-height:1.7;text-shadow:0 0 4px #000;pointer-events:none"></div>
 <div id="scoreOv" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;pointer-events:none;z-index:4"><div id="scoreBody" style="background:rgba(17,21,28,.9);border:1px solid #55d6f5;border-radius:12px;padding:18px 26px;min-width:min(420px,90vw)"></div></div>
@@ -102,16 +101,27 @@ canvas{display:block}
 <div id="pauseOv" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20">
 <h2>メニュー</h2>
 <p>オンライン対戦中（世界は止まっていません）</p>
-<div style="background:rgba(17,21,28,.9);border:1px solid #55d6f5;border-radius:12px;padding:16px 22px;margin:8px 0;text-align:left;font-size:15px;line-height:2.2">
-<div>マウス感度 <input id="ps" type="range" min="0.1" max="5" step="0.1" value="1" style="vertical-align:middle;width:180px"> <b id="pv">1.0</b></div>
-<div>視野角（FOV） <input id="fs" type="range" min="60" max="110" step="1" value="75" style="vertical-align:middle;width:180px"> <b id="fv">75</b></div>
-<div>マウスホイール <select id="wheelMode" style="font-size:15px"><option value="strafe">ストレイフ（タップストレイフ）</option><option value="weapon">武器切替</option></select></div>
-<div style="margin-top:6px;font-weight:700">キーバインド（クリックしてキーを押す）</div>
-<div id="bindList" style="line-height:1.9"></div>
-<div>音量 <input id="vs" type="range" min="0" max="100" step="5" value="100" style="vertical-align:middle;width:180px"> <b id="vv">100</b></div>
-</div>
+<p><button id="btnSettingsPause" style="background:#2a2d33;color:#fff;border:1px solid #55d6f5;border-radius:8px;padding:10px 22px;font-size:16px;cursor:pointer">設定</button></p>
 <p><button id="btnResume" style="background:#2a2d33;color:#fff;border:1px solid #55d6f5;border-radius:8px;padding:10px 22px;font-size:16px;cursor:pointer">クリックして参加／再開</button></p>
 <p><button id="btnLeaveGame" style="background:#2a2d33;color:#fff;border:1px solid #888;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer">ルームを退出</button></p>
+</div>
+
+<div id="settingsOv" style="position:fixed;inset:0;background:rgba(4,9,15,.92);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:35;padding:20px;box-sizing:border-box;overflow-y:auto">
+<h2 style="letter-spacing:.16em;margin:0 0 12px">設定</h2>
+<div style="background:rgba(17,21,28,.95);border:1px solid #55d6f5;border-radius:12px;padding:18px 24px;text-align:left;font-size:15px;line-height:2.2;width:min(560px,94vw);box-sizing:border-box">
+<div style="font-weight:700;color:#55d6f5;letter-spacing:.12em">マウス設定</div>
+<div>感度 <input id="ps" type="range" min="0.1" max="5" step="0.1" value="1" style="vertical-align:middle;width:180px"> <b id="pv">1.0</b></div>
+<div>視野角（FOV） <input id="fs" type="range" min="60" max="110" step="1" value="75" style="vertical-align:middle;width:180px"> <b id="fv">75</b></div>
+<div>ホイール <select id="wheelMode" style="font-size:15px"><option value="strafe">ストレイフ（タップストレイフ）</option><option value="weapon">武器切替</option></select></div>
+<div style="font-size:12px;opacity:.7;line-height:1.6">感度はプレイ中 ,（下げる）と .（上げる）でも変更できます</div>
+<div style="font-weight:700;color:#55d6f5;letter-spacing:.12em;margin-top:14px">キー配置</div>
+<div style="font-size:12px;opacity:.7;line-height:1.6">ボタンをクリックして、割り当てたいキーを押してください</div>
+<div id="bindList" style="line-height:1.9"></div>
+<div id="help2" style="font-size:12px;opacity:.7;line-height:1.8;margin-top:6px"></div>
+<div style="font-weight:700;color:#55d6f5;letter-spacing:.12em;margin-top:14px">音声</div>
+<div>音量 <input id="vs" type="range" min="0" max="100" step="5" value="100" style="vertical-align:middle;width:180px"> <b id="vv">100</b></div>
+</div>
+<p><button id="btnSettingsClose" style="background:#2a2d33;color:#fff;border:1px solid #55d6f5;border-radius:8px;padding:10px 26px;font-size:16px;cursor:pointer">閉じる</button></p>
 </div>
 
 <div id="editorOv" style="position:fixed;inset:0;background:rgba(10,14,20,.96);display:none;flex-direction:column;align-items:center;z-index:30;padding:14px;box-sizing:border-box;overflow-y:auto">

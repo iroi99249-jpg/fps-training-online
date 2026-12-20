@@ -114,7 +114,7 @@ canvas{outline:none}
   grid-template-areas:
     "intro intro"
     "offline account"
-    "help name"
+    "name name"
     "map map"
     "create create"
     "join join"
@@ -128,12 +128,11 @@ canvas{outline:none}
 #menuMain>p:nth-of-type(2){grid-area:offline}
 #menuMain>p:nth-of-type(2) button{min-height:48px!important;padding:12px 24px!important;font-size:15px!important;background:linear-gradient(110deg,#14516a,#173c5a)!important}
 #accountArea{grid-area:account;justify-self:end;color:var(--ui-muted);font-size:12px!important;text-align:right}
-#help2{grid-area:help;max-width:600px!important;color:var(--ui-muted);font-size:11px!important}
-#menuMain>p:nth-of-type(5){grid-area:name;justify-self:end;color:var(--ui-muted);font-size:12px!important}
+#menuMain>p:nth-of-type(4){grid-area:name;justify-self:end;color:var(--ui-muted);font-size:12px!important}
 #mapRow{grid-area:map;padding-top:8px;border-top:1px solid var(--ui-line);color:var(--ui-muted);font-size:12px!important}
-#menuMain>p:nth-of-type(7){grid-area:create;display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--ui-line)}
-#menuMain>p:nth-of-type(8){grid-area:join;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#menuMain>p:nth-of-type(9){grid-area:rooms;color:var(--ui-muted);font-size:12px!important;margin-top:8px!important}
+#menuMain>p:nth-of-type(6){grid-area:create;display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--ui-line)}
+#menuMain>p:nth-of-type(7){grid-area:join;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#menuMain>p:nth-of-type(8){grid-area:rooms;color:var(--ui-muted);font-size:12px!important;margin-top:8px!important}
 #roomList{grid-area:list;width:100%!important;max-width:none!important;max-height:210px!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:7px;margin:0!important}
 #onlineStatus{grid-area:status;color:var(--ui-warn)!important;font-size:12px!important}
 .roomRow{
@@ -184,10 +183,10 @@ canvas{outline:none}
   #ov{padding:16px 12px!important;gap:12px}
   #ov>h1{font-size:18px!important;letter-spacing:.08em!important}
   #ov>h1::after{display:block;margin:6px 0 0;font-size:9px}
-  #menuMain{grid-template-columns:1fr;grid-template-areas:"intro" "offline" "account" "help" "name" "map" "create" "join" "rooms" "list" "status";gap:9px;padding:14px!important}
-  #accountArea,#menuMain>p:nth-of-type(5){justify-self:start;text-align:left}
-  #menuMain>p:nth-of-type(7),#menuMain>p:nth-of-type(8){align-items:stretch}
-  #menuMain>p:nth-of-type(7) button,#menuMain>p:nth-of-type(8) button{flex:1 1 130px}
+  #menuMain{grid-template-columns:1fr;grid-template-areas:"intro" "offline" "account" "name" "map" "create" "join" "rooms" "list" "status";gap:9px;padding:14px!important}
+  #accountArea,#menuMain>p:nth-of-type(4){justify-self:start;text-align:left}
+  #menuMain>p:nth-of-type(6),#menuMain>p:nth-of-type(7){align-items:stretch}
+  #menuMain>p:nth-of-type(6) button,#menuMain>p:nth-of-type(7) button{flex:1 1 130px}
   #roomList,#lobbyMembers{grid-template-columns:1fr}
   #lobby{padding:14px!important}
   #stats{top:10px!important;left:10px!important;min-width:0;padding:6px 8px!important;font-size:9px!important}

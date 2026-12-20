@@ -95,19 +95,14 @@ function toast(s) {
 }
 function setSens(v) {
   sens = Math.round(Math.max(0.1, Math.min(5, v)) * 10) / 10;
-  $('sv').textContent = sens.toFixed(1);
-  $('ss').value = sens;
   $('pv').textContent = sens.toFixed(1);
   $('ps').value = sens;
   try { localStorage.setItem('sens', sens); } catch (e) { /* ignore */ }
   toast('感度 ' + sens.toFixed(1));
   queueSaveSettings();
 }
-$('ss').value = sens;
-$('sv').textContent = sens.toFixed(1);
 $('ps').value = sens;
 $('pv').textContent = sens.toFixed(1);
-$('ss').addEventListener('input', (e) => setSens(parseFloat(e.target.value)));
 $('ps').addEventListener('input', (e) => setSens(parseFloat(e.target.value)));
 
 // FOV + volume settings (persisted)
@@ -301,6 +296,10 @@ initMenu({
   },
 });
 $('help2').textContent = $('help').textContent;
+const openSettings = () => { $('settingsOv').style.display = 'flex'; };
+$('btnSettings').addEventListener('click', openSettings);
+$('btnSettingsPause').addEventListener('click', openSettings);
+$('btnSettingsClose').addEventListener('click', () => { $('settingsOv').style.display = 'none'; });
 initEditor();
 addEventListener('maps-changed', queueSaveSettings);
 document.addEventListener('pointerlockchange', () => {
