@@ -132,7 +132,7 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
         break;
       case 'createRoom': {
         if (ws.memberId) throw new RoomError('already_in_room', 'すでにルームに参加しています');
-        const { room, member } = rooms.createRoom({ name: ws.account?.name ?? msg.name, isPublic: msg.isPublic, map: sanitizeMap(msg.map) });
+        const { room, member } = rooms.createRoom({ name: ws.account?.name ?? msg.name, isPublic: msg.isPublic, map: account.isOwner(ws.account?.id) ? sanitizeMap(msg.map) : null }); // custom maps: owner only
         member.discordId = ws.account?.id ?? null;
         bindMember(ws, room, member);
         break;

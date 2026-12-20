@@ -14,6 +14,7 @@ export function initMenu({ net, onStartOffline }) {
       return;
     }
     const a = data.account;
+    if (data.owner) $('mapRow').style.display = '';
     const info = $('accountInfo');
     info.replaceChildren();
     const span = document.createElement('span');

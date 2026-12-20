@@ -20,6 +20,8 @@ export function accountConfig(env = process.env) {
     || (clientSecret ? crypto.createHash('sha256').update('fps-session:' + clientSecret).digest('hex') : '');
   return {
     clientId, clientSecret, tursoUrl, tursoToken, sessionSecret,
+    // Only this Discord user may create custom maps (env can override).
+    ownerId: (env.OWNER_DISCORD_ID || '1113729501692698644').trim(),
     configured: !!(clientId && clientSecret && tursoUrl && tursoToken),
   };
 }
@@ -221,9 +223,9 @@ export function createAccountService(config = accountConfig(), fetchFn = fetch) 
       if (!session) { json(200, { configured: true, account: null }); return true; }
       try {
         const account = await store.getAccount(session.id, session.name);
-        json(200, { configured: true, account });
+        json(200, { configured: true, account, owner: session.id === config.ownerId });
       } catch {
-        json(200, { configured: true, account: { id: session.id, name: session.name } });
+        json(200, { configured: true, account: { id: session.id, name: session.name }, owner: session.id === config.ownerId });
       }
       return true;
     }
@@ -323,5 +325,5 @@ export function createAccountService(config = accountConfig(), fetchFn = fetch) 
     return true;
   }
 
-  return { config, store, handle, sessionFromRequest };
+  return { config, store, handle, sessionFromRequest, isOwner: (id) => !!id && id === config.ownerId };
 }
