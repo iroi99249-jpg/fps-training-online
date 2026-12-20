@@ -463,6 +463,56 @@ function addBulletHole(point, normal) {
   }
 }
 
+// Knife slash scar: elongated streak decal oriented along the swing.
+const slashTexture = (() => {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, 'rgba(10,10,10,0)');
+  grad.addColorStop(0.18, 'rgba(12,11,10,0.85)');
+  grad.addColorStop(0.5, 'rgba(5,5,5,0.98)');
+  grad.addColorStop(0.82, 'rgba(12,11,10,0.85)');
+  grad.addColorStop(1, 'rgba(10,10,10,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(2, 32);
+  g.quadraticCurveTo(128, 6, 254, 32);
+  g.quadraticCurveTo(128, 58, 2, 32);
+  g.fill();
+  g.strokeStyle = 'rgba(230,235,240,0.35)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(14, 27);
+  g.quadraticCurveTo(128, 10, 242, 27);
+  g.stroke();
+  return new THREE.CanvasTexture(c);
+})();
+const slashGeometry = new THREE.PlaneGeometry(0.62, 0.15);
+const slashMaterial = new THREE.MeshBasicMaterial({
+  map: slashTexture, transparent: true, depthWrite: false,
+  polygonOffset: true, polygonOffsetFactor: -2,
+});
+let slashMarkFlip = false;
+function addSlashMark(point, normal, stab = false) {
+  slashMarkFlip = !slashMarkFlip;
+  const m = new THREE.Mesh(slashGeometry, slashMaterial);
+  const n = new THREE.Vector3(normal.x, normal.y, normal.z).normalize();
+  m.position.set(point.x, point.y, point.z).addScaledVector(n, 0.012);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+  // Align the streak with the swing trajectory: diagonal, alternating
+  // direction with Slash / Slash_B. A stab leaves a short vertical nick.
+  m.rotateZ(stab ? Math.PI / 2 : (slashMarkFlip ? -0.65 : 0.65) + (Math.random() - 0.5) * 0.12);
+  if (stab) m.scale.set(0.35, 0.7, 1);
+  m.renderOrder = 2;
+  scene.add(m);
+  decals.push(m);
+  if (decals.length > 300) {
+    const o = decals.shift();
+    scene.remove(o);
+  }
+}
+
 function startReload() {
   if (mode === 'online') {
     reloadPressed = true;
@@ -503,6 +553,7 @@ function applyRecoil(weaponIdx) {
 function shoot() {
   if (reload > 0 || cd > 0 || swOut > 0 || swDraw > 0) return;
   if (ammo <= 0) { startReload(); return; }
+  const pendingStabWas = pendingStab;
   if (wi === 3) { if (!pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); } pendingStab = false; }
   if (wi !== 3) ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = wi === 3 ? 0 : 0.04;
   heat = Math.min(1, heat + 0.15);
@@ -529,9 +580,10 @@ function shoot() {
         hmT = 0.15;
       } else if (en) {
         hitEnemy(en, hit.object.userData.head, w.dmg);
-      } else if (wi !== 3) {
+      } else {
         const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-        addBulletHole(hit.point, n);
+        if (wi === 3) addSlashMark(hit.point, n, pendingStabWas);
+        else addBulletHole(hit.point, n);
       }
     }
   }
@@ -939,13 +991,15 @@ net.on('event', ({ event }) => {
       const mine = event.shooterId === net.you?.id;
       if (!mine) remotes.flash(event.shooterId);
       for (const end of event.endpoints) {
-        addTracer(event.origin, end);
+        if (event.weapon !== 3) addTracer(event.origin, end);
         if (end.kind === 'wall' || end.kind === 'floor') {
-          addBulletHole(end, { x: end.nx ?? 0, y: end.ny ?? 1, z: end.nz ?? 0 });
+          const n = { x: end.nx ?? 0, y: end.ny ?? 1, z: end.nz ?? 0 };
+          if (event.weapon === 3) addSlashMark(end, n, mine && pendingStab);
+          else addBulletHole(end, n);
         }
       }
       const dist = Math.hypot(event.origin.x - P.x, event.origin.z - P.z);
-      audio.shot(mine ? 0.3 : Math.max(0.02, 0.3 - dist * 0.008));
+      if (event.weapon !== 3) audio.shot(mine ? 0.3 : Math.max(0.02, 0.3 - dist * 0.008));
       if (mine) {
         kick = W[event.weapon].kick;
         if (event.weapon === 3 && !pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); }
