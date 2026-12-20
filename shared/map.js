@@ -50,3 +50,56 @@ export const SPAWN_POINTS = [
   { x: 0, z: 17 }, { x: 0, z: -17 }, { x: 17, z: 0 }, { x: -17, z: 0 },
   { x: 14, z: 14 }, { x: -14, z: 14 }, { x: 14, z: -14 }, { x: -14, z: -14 },
 ].map((p) => ({ ...p, y: 0, yaw: Math.atan2(p.x, p.z), pitch: 0 }));
+
+// ---- Custom maps (in-game editor) ----
+// A custom map is { name, boxes: [boxDef...], spawns: [{x,z,yaw}...] }.
+// Outer walls are always added automatically; custom boxes live inside.
+export const WALL_DEFS = BOX_DEFS.slice(0, 4);
+export const DEFAULT_MAP = {
+  name: '射撃訓練場',
+  boxes: BOX_DEFS.slice(4),
+  spawns: SPAWN_POINTS.map((s) => ({ x: s.x, z: s.z, yaw: s.yaw })),
+};
+
+const clampN = (v, lo, hi, fb) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fb);
+
+// Validate untrusted map data (from a client). Returns a clean map or null.
+export function sanitizeMap(input) {
+  if (!input || typeof input !== 'object') return null;
+  if (!Array.isArray(input.boxes) || !Array.isArray(input.spawns)) return null;
+  if (input.boxes.length > 200 || input.spawns.length < 2 || input.spawns.length > 8) return null;
+  const name = String(input.name ?? '自作マップ').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || '自作マップ';
+  const boxes = [];
+  for (const b of input.boxes) {
+    if (!b || typeof b !== 'object') return null;
+    const w = clampN(b.w, 0.5, 40, NaN), d = clampN(b.d, 0.5, 40, NaN), h = clampN(b.h, 0.25, 8, NaN);
+    const x = clampN(b.x, -19.5, 19.5, NaN), z = clampN(b.z, -19.5, 19.5, NaN), y = clampN(b.y ?? 0, 0, 8, NaN);
+    if ([w, d, h, x, z, y].some(Number.isNaN)) return null;
+    const color = Number.isInteger(b.color) ? b.color & 0xffffff : 0x9c7b4f;
+    boxes.push({ x, y, z, w, h, d, color });
+  }
+  const spawns = [];
+  for (const sp of input.spawns) {
+    if (!sp || typeof sp !== 'object') return null;
+    const x = clampN(sp.x, -19, 19, NaN), z = clampN(sp.z, -19, 19, NaN);
+    if (Number.isNaN(x) || Number.isNaN(z)) return null;
+    // Spawn height = top of the highest box under the point (0 = floor).
+    let y = 0;
+    for (const b of boxes) {
+      if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) y = Math.max(y, b.y + b.h);
+    }
+    spawns.push({ x, y, z, yaw: Number.isFinite(sp.yaw) ? sp.yaw : Math.atan2(x, z), pitch: 0 });
+  }
+  return { name, boxes, spawns };
+}
+
+export function mapBoxDefs(map) {
+  return [...WALL_DEFS, ...(map?.boxes ?? DEFAULT_MAP.boxes)];
+}
+export function mapBoxes(map) {
+  return mapBoxDefs(map).map(boxAabb);
+}
+export function mapSpawns(map) {
+  const spawns = map?.spawns?.length ? map.spawns : SPAWN_POINTS;
+  return spawns.map((s) => ({ x: s.x, y: s.y ?? 0, z: s.z, yaw: s.yaw ?? Math.atan2(s.x, s.z), pitch: 0 }));
+}

@@ -138,9 +138,9 @@ export class NetClient {
     this.send({ type: 'listRooms' });
   }
 
-  async createRoom(name, isPublic) {
+  async createRoom(name, isPublic, map = null) {
     await this.ensureConnected();
-    this.send({ type: 'createRoom', name, isPublic });
+    this.send({ type: 'createRoom', name, isPublic, map });
   }
 
   async joinRoom(code, name) {

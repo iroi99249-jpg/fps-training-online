@@ -4,7 +4,7 @@
 // PHASE 5 adds shooting / HP / kills on top of this.
 
 import { createPlayerState, stepPlayer, rayHitAabb, rayHitSphere, rayHitCapsule } from '../shared/sim.js';
-import { SPAWN_POINTS, BOXES } from '../shared/map.js';
+import { mapBoxes, mapSpawns } from '../shared/map.js';
 import { WEAPONS, PLAYER } from '../shared/config.js';
 
 export const TICK_RATE = 60;
@@ -52,7 +52,10 @@ export function sanitizeInput(msg) {
 const IDLE_INPUT = { seq: -1, f: 0, r: 0, sprint: false, jump: false, crouch: false, lurch: false, ads: 0, yaw: 0, pitch: 0, weapon: 0, fire: false, reload: false, rttMs: 0 };
 
 export class RoomGame {
-  constructor({ matchSeconds = MATCH_SECONDS, killLimit = KILL_LIMIT, respawnSeconds = RESPAWN_SECONDS, rng = Math.random } = {}) {
+  constructor({ matchSeconds = MATCH_SECONDS, killLimit = KILL_LIMIT, respawnSeconds = RESPAWN_SECONDS, rng = Math.random, map = null } = {}) {
+    this.map = map;
+    this.boxes = mapBoxes(map);
+    this.spawns = mapSpawns(map);
     this.players = new Map(); // id -> player record
     this.tickCount = 0;
     this.time = 0;
@@ -69,7 +72,7 @@ export class RoomGame {
     // Farthest spawn point from current players (first player: index 0).
     let best = 0;
     let bestDist = -1;
-    SPAWN_POINTS.forEach((s, i) => {
+    this.spawns.forEach((s, i) => {
       let minDist = Infinity;
       for (const p of this.players.values()) {
         minDist = Math.min(minDist, Math.hypot(p.state.x - s.x, p.state.z - s.z));
@@ -82,7 +85,7 @@ export class RoomGame {
   addPlayer(id) {
     if (this.players.has(id)) return this.players.get(id);
     const spawnIdx = this.pickSpawn();
-    const spawn = SPAWN_POINTS[spawnIdx];
+    const spawn = this.spawns[spawnIdx];
     const player = {
       state: createPlayerState(spawn),
       input: { ...IDLE_INPUT, yaw: spawn.yaw },
@@ -176,7 +179,7 @@ export class RoomGame {
       };
       let bestT = range.maxRange;
       let bestHit = null;
-      for (const b of BOXES) {
+      for (const b of this.boxes) {
         const t = rayHitAabb(origin, dir, b);
         if (t !== null && t < bestT) { bestT = t; bestHit = { kind: 'wall', box: b }; }
       }
@@ -262,7 +265,7 @@ export class RoomGame {
 
   respawn(id, player) {
     const spawnIdx = this.pickSpawn();
-    const spawn = SPAWN_POINTS[spawnIdx];
+    const spawn = this.spawns[spawnIdx];
     player.state = createPlayerState(spawn);
     player.input = { ...IDLE_INPUT, yaw: spawn.yaw, weapon: player.weapon };
     player.hp = PLAYER.maxHp;
@@ -322,8 +325,8 @@ export class RoomGame {
       if (wantFire && !this.finished) this.tryShoot(id, player);
       player.prevFire = player.input.fire;
       // Two substeps to match the client's 120 Hz integration exactly.
-      stepPlayer(player.state, player.input, dt / 2);
-      stepPlayer(player.state, player.input, dt / 2);
+      stepPlayer(player.state, player.input, dt / 2, this.boxes);
+      stepPlayer(player.state, player.input, dt / 2, this.boxes);
     }
   }
 

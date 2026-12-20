@@ -71,7 +71,7 @@ export class RoomManager {
     return member;
   }
 
-  createRoom({ name, isPublic }) {
+  createRoom({ name, isPublic, map = null }) {
     const room = {
       code: this.genCode(),
       isPublic: !!isPublic,
@@ -79,6 +79,7 @@ export class RoomManager {
       members: new Map(),
       banned: new Set(),
       phase: 'lobby', // lobby | playing
+      map, // sanitized custom map or null (default)
       createdAt: this.now(),
     };
     this.rooms.set(room.code, room);
@@ -208,6 +209,7 @@ export class RoomManager {
         count: connected,
         max: this.maxPlayers,
         joinable: r.members.size < this.maxPlayers,
+        mapName: r.map?.name ?? '射撃訓練場',
       }));
   }
 
@@ -217,6 +219,8 @@ export class RoomManager {
       isPublic: room.isPublic,
       phase: room.phase,
       hostId: room.hostId,
+      map: room.map ?? null,
+      mapName: room.map?.name ?? '射撃訓練場',
       max: this.maxPlayers,
       members: [...room.members.values()]
         .sort((a, b) => a.joinedAt - b.joinedAt)

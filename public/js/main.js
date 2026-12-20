@@ -14,6 +14,7 @@ import { buildViewmodel } from './viewmodel.js';
 import { createAudio } from './audio.js';
 import { NetClient } from './net.js';
 import { initMenu } from './menu.js';
+import { initEditor, loadMaps, storeMaps } from './editor.js';
 import { RemotePlayers } from './remote.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +37,9 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.6);
 sun.position.set(10, 20, 5);
 scene.add(sun);
 
-const { pickables, boxes, targets } = buildWorld(scene);
+const world = buildWorld(scene);
+const { pickables, targets } = world;
+let boxes = world.boxes;
 const remotes = new RemotePlayers(scene);
 const vm = buildViewmodel();
 const { gun, gunScene, gunModels, magMs, pumpM, flash, lh } = vm;
@@ -262,7 +265,7 @@ function queueSaveSettings() {
     fetch('/api/settings', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sens, baseFov, volumePct, binds, wheelMode }),
+      body: JSON.stringify({ sens, baseFov, volumePct, binds, wheelMode, maps: loadMaps() }),
     }).catch(() => { /* guest mode */ });
   }, 800);
 }
@@ -276,6 +279,10 @@ addEventListener('account-settings', (e) => {
       if (typeof s.binds[action] === 'string') binds[action] = s.binds[action];
     }
     renderBinds();
+  }
+  if (Array.isArray(s.maps) && s.maps.length) {
+    localStorage.setItem('fpsMaps', JSON.stringify(s.maps.slice(0, 20)));
+    window.__refreshMaps?.();
   }
   if (s.wheelMode === 'strafe' || s.wheelMode === 'weapon') {
     wheelMode = s.wheelMode;
@@ -293,6 +300,8 @@ initMenu({
     catch (e) { $('err').textContent = 'マウスのロックに失敗しました。'; }
   },
 });
+initEditor();
+addEventListener('maps-changed', queueSaveSettings);
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
   ov.style.display = locked || mode === 'online' ? 'none' : 'flex';
@@ -684,8 +693,9 @@ function updHands(p) {
 }
 
 /* ---- online (PHASE 4: movement sync) ---- */
-function enterOnline() {
+function enterOnline(msg) {
   mode = 'online';
+  boxes = world.applyMap(msg?.room?.map ?? null);
   inputBuffer.length = 0;
   tickAcc = 0;
   hasSpawned = false;
@@ -702,6 +712,7 @@ function enterOnline() {
 function exitOnline() {
   if (mode !== 'online') return;
   mode = 'range';
+  boxes = world.applyMap(null);
   remotes.clear();
   targets.forEach((t) => { t.g.visible = true; t.alive = true; t.g.rotation.x = 0; });
   $('pauseOv').style.display = 'none';

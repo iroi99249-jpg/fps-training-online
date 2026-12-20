@@ -178,7 +178,7 @@ export class AccountStore {
   }
 
   async saveSettings(id, settings) {
-    const json = JSON.stringify(settings).slice(0, 4000);
+    const json = JSON.stringify(settings).slice(0, 120000);
     if (!this.config.configured) {
       const acc = this.memory.get(id);
       if (acc) acc.settings = JSON.parse(json);
@@ -234,7 +234,7 @@ export function createAccountService(config = accountConfig(), fetchFn = fetch) 
       let body = '';
       for await (const chunk of req) {
         body += chunk;
-        if (body.length > 8192) { json(413, { error: 'too_large' }); return true; }
+        if (body.length > 131072) { json(413, { error: 'too_large' }); return true; }
       }
       try {
         await store.saveSettings(session.id, JSON.parse(body));

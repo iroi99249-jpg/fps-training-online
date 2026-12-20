@@ -57,7 +57,7 @@ export function initMenu({ net, onStartOffline }) {
       const row = document.createElement('div');
       row.className = 'roomRow';
       const label = document.createElement('span');
-      label.textContent = `${r.code}（ホスト: ${r.hostName}） ${r.count}/${r.max}人`;
+      label.textContent = `${r.code}（ホスト: ${r.hostName}） ${r.count}/${r.max}人 / ${r.mapName ?? '射撃訓練場'}`;
       const btn = document.createElement('button');
       btn.textContent = r.joinable ? '参加' : '満員';
       btn.disabled = !r.joinable;
@@ -70,7 +70,7 @@ export function initMenu({ net, onStartOffline }) {
   function renderLobby(room) {
     if (!room) return;
     $('lobbyCode').textContent = room.code;
-    $('lobbyKind').textContent = room.isPublic ? '公開ルーム' : '非公開ルーム（コードを知っている人だけ参加できます）';
+    $('lobbyKind').textContent = (room.isPublic ? '公開ルーム' : '非公開ルーム（コードを知っている人だけ参加できます）') + ' / マップ: ' + (room.mapName ?? '射撃訓練場');
     const list = $('lobbyMembers');
     list.replaceChildren();
     const iAmHost = net.you && room.hostId === net.you.id;
@@ -116,8 +116,8 @@ export function initMenu({ net, onStartOffline }) {
 
   $('btnOffline').addEventListener('click', onStartOffline);
   $('btnRefreshRooms').addEventListener('click', () => guard(() => net.listRooms()));
-  $('btnCreatePublic').addEventListener('click', () => guard(() => net.createRoom(name(), true)));
-  $('btnCreatePrivate').addEventListener('click', () => guard(() => net.createRoom(name(), false)));
+  $('btnCreatePublic').addEventListener('click', () => guard(() => net.createRoom(name(), true, window.__selectedMap?.() ?? null)));
+  $('btnCreatePrivate').addEventListener('click', () => guard(() => net.createRoom(name(), false, window.__selectedMap?.() ?? null)));
   $('btnJoinCode').addEventListener('click', () => {
     const code = $('codeInput').value.trim().toUpperCase();
     if (code) join(code);

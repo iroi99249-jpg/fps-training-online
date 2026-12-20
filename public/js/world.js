@@ -1,7 +1,7 @@
 // Builds the arena meshes from the shared map definition. Rendering only;
 // collision boxes come from shared/map.js so client and server agree.
 
-import { ARENA_RADIUS, BOX_DEFS, BOXES, TARGET_DEFS } from '/shared/map.js';
+import { ARENA_RADIUS, TARGET_DEFS, mapBoxDefs, mapBoxes } from '/shared/map.js';
 
 export function buildWorld(scene) {
   const pickables = [];
@@ -18,15 +18,30 @@ export function buildWorld(scene) {
   grid.position.y = 0.01;
   scene.add(grid);
 
-  for (const def of BOX_DEFS) {
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(def.w, def.h, def.d),
-      new THREE.MeshLambertMaterial({ color: def.color }),
-    );
-    m.position.set(def.x, def.y + def.h / 2, def.z);
-    scene.add(m);
-    pickables.push(m);
+  const mapGroup = new THREE.Group();
+  scene.add(mapGroup);
+  const mapMeshes = [];
+  function applyMap(map) {
+    for (const m of mapMeshes) {
+      mapGroup.remove(m);
+      const i = pickables.indexOf(m);
+      if (i >= 0) pickables.splice(i, 1);
+      m.geometry.dispose(); m.material.dispose();
+    }
+    mapMeshes.length = 0;
+    for (const def of mapBoxDefs(map)) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(def.w, def.h, def.d),
+        new THREE.MeshLambertMaterial({ color: def.color }),
+      );
+      m.position.set(def.x, def.y + def.h / 2, def.z);
+      mapGroup.add(m);
+      pickables.push(m);
+      mapMeshes.push(m);
+    }
+    return mapBoxes(map);
   }
+  const boxes = applyMap(null);
 
   const targets = TARGET_DEFS.map((def) => {
     const g = new THREE.Group();
@@ -53,7 +68,7 @@ export function buildWorld(scene) {
     return t;
   });
 
-  return { pickables, boxes: BOXES, targets, arenaRadius: ARENA_RADIUS };
+  return { pickables, boxes, targets, arenaRadius: ARENA_RADIUS, applyMap };
 }
 
 // Wave-mode enemy mesh (also the starting point for remote player avatars).

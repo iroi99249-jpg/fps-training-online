@@ -44,6 +44,7 @@ canvas{display:block}
 <p><button id="btnOffline">オフライン訓練を開始</button></p>
 <p id="accountArea"><button id="btnDiscordLogin" style="display:none;background:#5865F2;color:#fff">Discordでログイン</button><span id="accountInfo"></span></p>
 <p style="margin-top:14px">名前 <input id="nameInput" type="text" maxlength="16" placeholder="プレイヤー"></p>
+<p>マップ <select id="mapSelect" style="font-size:15px;max-width:220px"></select> <button id="btnEditor">マップエディタ</button></p>
 <p><button id="btnCreatePublic">公開ルーム作成</button><button id="btnCreatePrivate">非公開ルーム作成</button></p>
 <p><input id="codeInput" type="text" maxlength="6" placeholder="招待コード" style="text-transform:uppercase;width:130px"> <button id="btnJoinCode">コードで参加</button></p>
 <p style="margin-top:10px">公開ルーム一覧 <button id="btnRefreshRooms">更新</button></p>
@@ -83,6 +84,27 @@ canvas{display:block}
 <p><button id="btnResume" style="background:#2a2d33;color:#fff;border:1px solid #55d6f5;border-radius:8px;padding:10px 22px;font-size:16px;cursor:pointer">クリックして参加／再開</button></p>
 <p><button id="btnLeaveGame" style="background:#2a2d33;color:#fff;border:1px solid #888;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer">ルームを退出</button></p>
 </div>
+
+<div id="editorOv" style="position:fixed;inset:0;background:rgba(10,14,20,.96);display:none;flex-direction:column;align-items:center;z-index:30;padding:14px;box-sizing:border-box;overflow-y:auto">
+<h2 style="margin:4px 0">マップエディタ</h2>
+<div style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center;align-items:flex-start">
+<canvas id="editorCanvas" width="480" height="480" style="background:#22301f;border:1px solid #55d6f5;border-radius:8px;touch-action:none;max-width:92vw;height:auto"></canvas>
+<div style="text-align:left;font-size:15px;line-height:2.1;min-width:240px">
+<div>ツール:
+<button data-tool="block" class="edTool">ブロック</button>
+<button data-tool="height" class="edTool">高さ変更</button>
+<button data-tool="spawn" class="edTool">スポーン</button>
+<button data-tool="erase" class="edTool">消す</button></div>
+<div>高さ <input id="edHeight" type="range" min="0.5" max="4" step="0.5" value="1.5" style="vertical-align:middle"> <b id="edHeightV">1.5m</b></div>
+<div>色 <span id="edColors"></span></div>
+<div style="font-size:13px;opacity:.8;line-height:1.6">ブロック: ドラッグで範囲を置く<br>高さ変更: クリックで+0.5m（Shiftで-0.5m）<br>スポーン: クリックで置く/消す（2〜8個）<br>消す: クリック/ドラッグで削除<br>外壁は自動で付きます</div>
+<div>マップ名 <input id="edName" type="text" maxlength="24" placeholder="自作マップ" style="background:#191f29;color:#fff;border:1px solid #555;border-radius:8px;padding:6px 8px"></div>
+<div><button id="edSave">保存</button> <button id="edNew">新規（空）</button> <button id="edLoadDefault">訓練場を読み込む</button></div>
+<div>保存済み <select id="edSaved" style="font-size:15px;max-width:200px"></select>
+<button id="edLoad">読み込む</button> <button id="edDelete">削除</button></div>
+<div id="edStatus" style="color:#9fe8ff;min-height:1.4em"></div>
+<div><button id="edClose">閉じる</button></div>
+</div></div></div>
 <script src="/vendor/three.min.js"></script>
 <script type="module" src="/js/main.js"></script>
 </body>

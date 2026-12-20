@@ -10,6 +10,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { RoomManager, RoomError } from './rooms.js';
 import { RoomGame, TICK_RATE, SNAPSHOT_EVERY } from './game.js';
 import { createAccountService } from './account.js';
+import { sanitizeMap } from '../shared/map.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -67,7 +68,7 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
   });
   const wss = new WebSocketServer({
     server: httpServer,
-    maxPayload: 4096,
+    maxPayload: 65536, // custom maps in createRoom
     verifyClient: ({ origin, req }) => {
       if (!origin) return true; // non-browser clients
       try {
@@ -131,7 +132,7 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
         break;
       case 'createRoom': {
         if (ws.memberId) throw new RoomError('already_in_room', 'すでにルームに参加しています');
-        const { room, member } = rooms.createRoom({ name: ws.account?.name ?? msg.name, isPublic: msg.isPublic });
+        const { room, member } = rooms.createRoom({ name: ws.account?.name ?? msg.name, isPublic: msg.isPublic, map: sanitizeMap(msg.map) });
         member.discordId = ws.account?.id ?? null;
         bindMember(ws, room, member);
         break;
@@ -212,7 +213,7 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
         if (room.hostId !== id) throw new RoomError('not_host', 'ホストだけがゲームを開始できます');
         if (room.phase === 'playing') throw new RoomError('already_playing', 'すでにゲーム中です');
         room.phase = 'playing';
-        const game = new RoomGame();
+        const game = new RoomGame({ map: room.map });
         games.set(room.code, game);
         for (const m of room.members.values()) game.addPlayer(m.id);
         for (const m of room.members.values()) {
