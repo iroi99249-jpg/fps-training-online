@@ -43,6 +43,7 @@ canvas{outline:none}
   color:#dceaf5!important;font-size:11px!important;line-height:1.9!important;letter-spacing:.12em!important;
   text-shadow:0 1px 3px #000!important;backdrop-filter:blur(8px)
 }
+#killLog:empty{display:none}
 #killLog{
   top:22px!important;right:24px!important;max-width:min(36vw,360px);padding:8px 12px!important;
   border-right:2px solid var(--ui-cyan);background:linear-gradient(270deg,rgba(8,16,26,.8),transparent);
@@ -56,7 +57,8 @@ canvas{outline:none}
 #hpText{font-size:38px!important;color:var(--ui-text)!important;font-weight:650!important;letter-spacing:-.05em}
 #hpBarWrap{width:112px!important;height:3px!important;background:rgba(255,255,255,.18)!important}
 #hpBar{background:var(--ui-cyan)!important}
-#hpText[style*="255a4d"],#hpBar[style*="255a4d"]{color:var(--ui-danger)!important;background:var(--ui-danger)!important}
+#hpWrap.low #hpText{color:var(--ui-danger)!important}
+#hpWrap.low #hpBar{background:var(--ui-danger)!important}
 #ammo{
   right:24px!important;bottom:24px!important;min-width:150px;padding:12px 15px!important;
   border:1px solid var(--ui-line);border-right:2px solid var(--ui-cyan);
@@ -173,6 +175,8 @@ canvas{outline:none}
 #editorOv{background:rgba(5,11,18,.98)!important;color:var(--ui-text)}
 #editorOv>div>div{color:var(--ui-muted)}
 #editorCanvas{border:1px solid var(--ui-line-strong)!important;border-radius:5px!important}
+#edColors button{min-height:0;padding:0!important;box-shadow:none}
+#edColors button:hover{transform:none}
 #help{display:none!important}
 
 /* Small screens: keep controls reachable and the menu scrollable. */

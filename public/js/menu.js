@@ -40,7 +40,7 @@ export function initMenu({ net, onStartOffline }) {
   function setNotice(text) { notice.textContent = text; }
 
   function showLobby(show) {
-    $('menuMain').style.display = show ? 'none' : 'block';
+    $('menuMain').style.display = show ? 'none' : ''; // '' keeps the CSS grid layout
     $('lobby').style.display = show ? 'block' : 'none';
   }
 

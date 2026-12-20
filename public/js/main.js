@@ -474,8 +474,7 @@ function hud() {
     const v = Math.max(0, Math.min(100, Math.ceil(hp)));
     $('hpText').textContent = v;
     $('hpBar').style.width = v + '%';
-    $('hpBar').style.background = v < 30 ? '#ff5a4d' : '#fff';
-    $('hpText').style.color = v < 30 ? '#ff5a4d' : '#fff';
+    $('hpWrap').classList.toggle('low', v < 30);
   }
   const reloading = reload > 0 || (mode === 'online' && onlineReloading);
   $('ammo').className = (reloading ? 'rl ' : '') + (ammo <= Math.ceil(W[wi].mag * 0.25) ? 'low' : '');
