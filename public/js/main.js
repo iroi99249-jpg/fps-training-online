@@ -58,6 +58,7 @@ let stabFireUntil = 0;
 let knifeAttackAt = 0;
 let knifeAnimPlayed = false;
 let knifeBusyUntil = 0; // no new knife attack until the motion ends
+let inspectT = 0; // weapon inspect animation timer (Y key)
 function playKnife(name, loop = false) {
   const action = knifeActions[name];
   if (!action) return;
@@ -193,11 +194,12 @@ const BIND_ACTIONS = [
   ['forward', '前進'], ['back', '後退'], ['left', '左移動'], ['right', '右移動'],
   ['jump', 'ジャンプ'], ['crouch', 'しゃがみ／スライド'], ['sprint', 'ダッシュ'],
   ['reload', 'リロード'], ['weapon1', '武器1'], ['weapon2', '武器2'], ['weapon3', '武器3'],
+  ['inspect', '武器を見る'],
 ];
 const binds = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
   jump: 'Space', crouch: 'ControlLeft', sprint: 'ShiftLeft',
-  reload: 'KeyR', weapon1: 'Digit1', weapon2: 'Digit2', weapon3: 'Digit3',
+  reload: 'KeyR', weapon1: 'Digit1', weapon2: 'Digit2', weapon3: 'Digit3', inspect: 'KeyY',
 };
 try {
   const saved = JSON.parse(localStorage.getItem('binds') ?? '{}');
@@ -270,6 +272,7 @@ addEventListener('keydown', (e) => {
   if (e.code === binds.weapon1) sw(loadout()[0]);
   if (e.code === binds.weapon2) sw(loadout()[1]);
   if (e.code === binds.weapon3) sw(3);
+  if (e.code === binds.inspect && locked && !over && inspectT <= 0 && reload <= 0) inspectT = 1.8;
   if (e.code === 'Comma') setSens(sens - 0.1);
   if (e.code === 'Period') setSens(sens + 0.1);
   if (e.code === 'KeyG' && locked && mode !== 'online') setMode(over || mode === 'range' ? 'wave' : 'range');
@@ -674,6 +677,7 @@ function sw(i) {
   if (i === wi || i >= W.length || swOut > 0) return;
   swTo = i; swOut = 0.15; swDraw = 0; reload = 0;
   knifeAttackAt = 0; // switching cancels a pending knife hit
+  inspectT = 0;
   toast(W[i].name);
   hud();
 }
@@ -1164,6 +1168,28 @@ function frame(now) {
     -sprS * [0.35, 0.2, 0.5, 0.3][wi] - kick * (wi === 3 ? 8 : 0),
     rp * [0.15, 0.25, 0.4, 0][wi] + dr * [0.25, 0.1, 0.35, 0.2][wi] + kick * (wi === 3 ? 5 : 0),
   );
+  // Weapon inspect (Y): raise and turn the weapon to look it over.
+  if (inspectT > 0) {
+    if (mouse || reload > 0) inspectT = 0;
+    else {
+      inspectT = Math.max(0, inspectT - dt);
+      const p = 1 - inspectT / 1.8;
+      const env = Math.sin(Math.min(1, p) * Math.PI);
+      const turn = Math.sin(p * Math.PI * 2) * 0.55;
+      if (wi === 3 && knifeRoot) {
+        knifeRoot.position.set(-0.1 * env, 0.07 * env, 0.08 * env);
+        knifeRoot.rotation.set(-0.35 * env, turn * env, 0.5 * env);
+      } else {
+        gun.position.x -= 0.1 * env;
+        gun.position.y += 0.07 * env;
+        gun.position.z += 0.08 * env;
+        gun.rotation.x -= 0.35 * env;
+        gun.rotation.y += turn * env;
+        gun.rotation.z += 0.5 * env;
+      }
+      if (inspectT === 0 && knifeRoot) { knifeRoot.position.set(0, 0, 0); knifeRoot.rotation.set(0, 0, 0); }
+    }
+  }
   adsBlend();
   if (wi === 2) {
     pumpM.position.z = -0.3 + 0.09 * Math.sin(
