@@ -29,6 +29,36 @@ canvas{display:block}
 .roomRow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:8px;padding:6px 12px;margin:4px auto;max-width:440px;font-size:15px}
 #roomList,#lobbyMembers{max-height:32vh;overflow-y:auto;width:min(480px,92vw);margin:0 auto}
 #lobbyCode{font-size:34px;font-weight:700;letter-spacing:4px}
+
+/* Minimal HUD (from user's v0.1 variant) */
+#cross i{background:rgba(255,255,255,.92);box-shadow:0 0 1px rgba(0,0,0,.7)}
+#cross i:nth-child(1){left:-.5px;top:calc(-1*var(--g,6px) - 8px);width:1px;height:8px}
+#cross i:nth-child(2){left:-.5px;top:var(--g,6px);width:1px;height:8px}
+#cross i:nth-child(3){top:-.5px;left:calc(-1*var(--g,6px) - 8px);width:8px;height:1px}
+#cross i:nth-child(4){top:-.5px;left:var(--g,6px);width:8px;height:1px}
+#cross::after{content:"";position:absolute;left:-1px;top:-1px;width:2px;height:2px;background:#fff;border-radius:50%;opacity:.9}
+#hm{width:14px;height:14px;margin:-7px 0 0 -7px;border-width:1px}
+#stats,#ammo,#hpWrap{text-shadow:0 1px 3px rgba(0,0,0,.6);font-variant-numeric:tabular-nums}
+#stats{font-size:12px;line-height:1.8;opacity:.85;letter-spacing:.08em;left:24px;top:20px}
+#ammo{bottom:28px;right:28px;font-weight:300;display:flex;align-items:baseline;justify-content:flex-end;gap:8px;flex-wrap:wrap;text-align:right}
+#ammo small{display:block;width:100%;font-size:11px;letter-spacing:.25em;opacity:.7}
+#ammo b{font-size:46px;font-weight:300;line-height:1}
+#ammo i{font-size:14px;opacity:.55;font-style:normal}
+#ammo.rl b{opacity:.35}
+#ammo.low b{color:#ff5a4d}
+#rb{right:28px!important;bottom:18px!important;width:150px!important;height:2px!important}
+#hpWrap{left:28px;bottom:28px;align-items:baseline;gap:14px;font-weight:300}
+#hpText{font-size:46px;font-weight:300;line-height:1}
+#hpBarWrap{display:block;width:120px;height:2px;background:rgba(255,255,255,.25)}
+#hpBar{display:block;height:100%;background:#fff;transition:width .15s}
+#help{display:none}
+#hurt{box-shadow:inset 0 0 100px 20px rgba(220,0,0,.55)}
+#toast{font-size:14px!important;font-weight:400!important;letter-spacing:.3em}
+#go{font-weight:300;letter-spacing:.25em;font-size:26px}
+#ov{background:rgba(8,10,12,.72);backdrop-filter:blur(6px)}
+#ov h1{font-weight:300;letter-spacing:.3em;font-size:26px}
+#ov p{opacity:.85}
+#killLog{font-size:12px;letter-spacing:.08em;opacity:.9}
 </style>
 </head>
 <body>
@@ -36,13 +66,14 @@ canvas{display:block}
 <div id="toast" style="position:fixed;left:50%;top:60px;transform:translateX(-50%);font-size:20px;font-weight:700;text-shadow:0 0 6px #000;opacity:0;pointer-events:none"></div><div id="hurt"></div><div id="go"></div><div id="hm"></div>
 <div id="stats"></div>
 <div id="rb" style="position:fixed;right:24px;bottom:8px;width:200px;height:5px;background:rgba(255,255,255,.25);display:none"><i id="rbi" style="display:block;height:100%;width:0;background:#fff"></i></div><div id="ammo"></div>
-<div id="weaponSlots" style="position:fixed;right:20px;bottom:52px;display:flex;flex-direction:column;gap:6px;pointer-events:none"></div>
+<div id="weaponSlots" style="position:fixed;right:28px;bottom:118px;display:flex;flex-direction:column;gap:6px;pointer-events:none"></div>
 <div id="help">WASD 移動 / Shift ダッシュ / Space ジャンプ / Ctrl・C しゃがみ・スライディング（ダッシュ中に押す） / クリック 射撃 / 右クリック エイム / 1・2・3・ホイール 武器切替 / R リロード / T 統計リセット / G ウェーブ防衛モード切替</div>
 <div id="ov"><h1>射撃訓練場 ONLINE</h1>
 <div id="menuMain">
 <p>頭を狙うと100点、体は50点。動く的もあります。Gキーでウェーブ防衛モード。</p>
 <p><button id="btnOffline">オフライン訓練を開始</button></p>
 <p id="accountArea"><button id="btnDiscordLogin" style="display:none;background:#5865F2;color:#fff">Discordでログイン</button><span id="accountInfo"></span></p>
+<p id="help2" style="font-size:12px;max-width:640px;line-height:1.8;opacity:.7"></p>
 <p style="margin-top:14px">名前 <input id="nameInput" type="text" maxlength="16" placeholder="プレイヤー"></p>
 <p>マップ <select id="mapSelect" style="font-size:15px;max-width:220px"></select> <button id="btnEditor">マップエディタ</button></p>
 <p><button id="btnCreatePublic">公開ルーム作成</button><button id="btnCreatePrivate">非公開ルーム作成</button></p>
@@ -62,10 +93,7 @@ canvas{display:block}
 <p><button id="btnLeave">退出</button><button id="btnCloseRoom" style="display:none">ルームを閉じる（ホスト）</button></p>
 </div>
 <div id="set" style="margin:14px 0;font-size:15px">マウス感度 <input id="ss" type="range" min="0.1" max="5" step="0.1" value="1" style="vertical-align:middle;width:200px"> <b id="sv">1.0</b><div style="font-size:12px;opacity:.7;margin-top:4px">プレイ中は , (下げる) と . (上げる) でも変更できます</div></div><p id="err" style="color:#ffb4a8"></p></div>
-<div id="hpWrap" style="position:fixed;left:20px;bottom:44px;width:230px;display:none;pointer-events:none">
-<div id="hpText" style="font-size:26px;font-weight:700;text-shadow:0 0 6px #000">HP 100</div>
-<div style="height:12px;background:rgba(255,255,255,.22);border-radius:6px;overflow:hidden"><div id="hpBar" style="height:100%;width:100%;background:#3dd97b;border-radius:6px;transition:width .15s"></div></div>
-</div>
+<div id="hpWrap" style="position:fixed;display:none;pointer-events:none"><b id="hpText">100</b><span id="hpBarWrap"><span id="hpBar" style="width:100%"></span></span></div>
 <div id="killLog" style="position:fixed;right:16px;top:12px;text-align:right;font-size:14px;line-height:1.7;text-shadow:0 0 4px #000;pointer-events:none"></div>
 <div id="scoreOv" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;pointer-events:none;z-index:4"><div id="scoreBody" style="background:rgba(17,21,28,.9);border:1px solid #55d6f5;border-radius:12px;padding:18px 26px;min-width:min(420px,90vw)"></div></div>
 <div id="deathOv" style="position:fixed;inset:0;background:rgba(120,0,0,.35);display:none;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;z-index:4;text-align:center"><div style="font-size:34px;font-weight:700;text-shadow:0 0 8px #000">やられた…</div><div id="deathInfo" style="font-size:17px;text-shadow:0 0 6px #000"></div></div>

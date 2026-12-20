@@ -300,6 +300,7 @@ initMenu({
     catch (e) { $('err').textContent = 'マウスのロックに失敗しました。'; }
   },
 });
+$('help2').textContent = $('help').textContent;
 initEditor();
 addEventListener('maps-changed', queueSaveSettings);
 document.addEventListener('pointerlockchange', () => {
@@ -468,20 +469,23 @@ function shoot() {
 
 function hud() {
   const showHp = mode === 'online' || mode === 'wave';
-  $('hpWrap').style.display = showHp ? 'block' : 'none';
+  $('hpWrap').style.display = showHp ? 'flex' : 'none';
   if (showHp) {
     const v = Math.max(0, Math.min(100, Math.ceil(hp)));
-    $('hpText').textContent = 'HP ' + v;
+    $('hpText').textContent = v;
     $('hpBar').style.width = v + '%';
-    $('hpBar').style.background = v > 50 ? '#3dd97b' : v > 25 ? '#d9a83d' : '#d94f3d';
+    $('hpBar').style.background = v < 30 ? '#ff5a4d' : '#fff';
+    $('hpText').style.color = v < 30 ? '#ff5a4d' : '#fff';
   }
-  $('ammo').textContent = W[wi].name + '  ' + (reload > 0 || (mode === 'online' && onlineReloading) ? 'リロード中…' : ammo + ' / ∞');
+  const reloading = reload > 0 || (mode === 'online' && onlineReloading);
+  $('ammo').className = (reloading ? 'rl ' : '') + (ammo <= Math.ceil(W[wi].mag * 0.25) ? 'low' : '');
+  $('ammo').innerHTML = '<small>' + W[wi].name + '</small><b>' + ammo + '</b><i>/ ' + W[wi].mag + '</i>';
   // Weapon slots (bottom right): selected weapon highlighted.
   const slots = $('weaponSlots');
   if (!slots.children.length) {
     for (let i = 0; i < W.length; i++) {
       const d = document.createElement('div');
-      d.style.cssText = 'min-width:150px;padding:6px 10px;border-radius:8px;background:rgba(17,21,28,.55);border:1px solid rgba(255,255,255,.25);font-size:14px;text-align:right;text-shadow:0 0 4px #000;transition:all .12s';
+      d.style.cssText = 'padding:2px 0;font-size:12px;letter-spacing:.2em;text-align:right;text-shadow:0 1px 3px rgba(0,0,0,.6);transition:opacity .12s;font-variant-numeric:tabular-nums';
       slots.append(d);
     }
   }
@@ -490,15 +494,13 @@ function hud() {
     const selected = i === wi;
     const ammoText = selected ? ` ${ammo}` : '';
     d.textContent = `${i + 1}  ${W[i].name}${ammoText}`;
-    d.style.borderColor = selected ? '#55d6f5' : 'rgba(255,255,255,.25)';
-    d.style.background = selected ? 'rgba(85,214,245,.28)' : 'rgba(17,21,28,.55)';
-    d.style.opacity = selected ? '1' : '0.65';
-    d.style.fontWeight = selected ? '700' : '400';
+    d.style.opacity = selected ? '1' : '0.4';
+    d.style.fontWeight = selected ? '600' : '300';
   }
   const acc = shots ? Math.round((hits / shots) * 100) : 0;
   $('stats').innerHTML =
-    (mode === 'online' ? 'オンライン ' + onlineCount + '人 / 残り ' + Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0') + '<br>HP ' + Math.max(0, Math.ceil(hp)) + '<br>' : '') +
-    (mode === 'wave' ? 'ウェーブ ' + wave + ' / 残り ' + enemies.length + '<br>HP ' + Math.max(0, Math.ceil(hp)) + '<br>' : '') +
+    (mode === 'online' ? 'オンライン ' + onlineCount + '人 / 残り ' + Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0') + '<br>' : '') +
+    (mode === 'wave' ? 'ウェーブ ' + wave + ' / 残り ' + enemies.length + '<br>' : '') +
     'スコア ' + score + '<br>命中率 ' + acc + '% (' + hits + '/' + shots + ')<br>FPS ' + Math.round(fps);
 }
 
@@ -609,6 +611,7 @@ function waveStep(dt) {
     waveWait -= dt;
     if (waveWait <= 0) {
       wave++;
+      toast('WAVE ' + wave);
       for (let i = 0; i < Math.min(25, 3 + wave * 2); i++) spawnEnemy();
       waveWait = 3;
       hud();
@@ -948,6 +951,7 @@ function frame(now) {
   kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6][wi]);
 
   const spdm = Math.hypot(P.vx, P.vz);
+  $('cross').style.setProperty('--g', (5 + heat * 26 + Math.min(1, spdm / 5) * 8) * (1 - adsT * 0.6) + 'px');
   bobT += dt * spdm * 1.6;
   const bp = Math.min(1, spdm / 5) * (P.ground ? 1 : 0);
   const rpP = reload > 0 ? 1 - reload / W[wi].rl : 0;
