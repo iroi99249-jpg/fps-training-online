@@ -11,6 +11,7 @@ import { OFFLINE_START } from '/shared/map.js';
 import { createPlayerState, stepPlayer } from '/shared/sim.js';
 import { buildWorld, buildEnemyMesh } from './world.js';
 import { buildViewmodel } from './viewmodel.js';
+import { KNIFE_GLB_BASE64 } from './knife-data.js';
 import { createAudio } from './audio.js';
 import { NetClient } from './net.js';
 import { initMenu } from './menu.js';
@@ -44,6 +45,42 @@ const remotes = new RemotePlayers(scene);
 const vm = buildViewmodel();
 const { gun, gunScene, gunModels, magMs, pumpM, flash, lh } = vm;
 const gunCam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 10);
+
+// User-supplied knife viewmodel (GLB with Idle/Draw/Slash/Slash_B/Stab).
+let knifeMixer = null;
+const knifeActions = {};
+let knifeRoot = null;
+let slashFlip = false;
+let pendingStab = false;
+let stabFireUntil = 0;
+function playKnife(name, loop = false) {
+  const action = knifeActions[name];
+  if (!action) return;
+  for (const [n, a2] of Object.entries(knifeActions)) if (n !== name) a2.fadeOut(0.05);
+  action.reset();
+  action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+  action.clampWhenFinished = !loop;
+  action.fadeIn(0.05).play();
+  if (!loop && knifeActions.Idle) {
+    const onDone = (e) => {
+      if (e.action === action) {
+        knifeMixer.removeEventListener('finished', onDone);
+        playKnife('Idle', true);
+      }
+    };
+    knifeMixer.addEventListener('finished', onDone);
+  }
+}
+const knifeBytes = Uint8Array.from(atob(KNIFE_GLB_BASE64), (c) => c.charCodeAt(0));
+new THREE.GLTFLoader().parse(knifeBytes.buffer, '', (gltf) => {
+  knifeRoot = gltf.scene;
+  knifeRoot.visible = wi === 3;
+  gunScene.add(knifeRoot);
+  knifeMixer = new THREE.AnimationMixer(knifeRoot);
+  for (const clip of gltf.animations) knifeActions[clip.name] = knifeMixer.clipAction(clip);
+  playKnife('Idle', true);
+  buildGun();
+}, undefined, (err) => console.warn('knife.glb load failed', err));
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -247,7 +284,10 @@ addEventListener('wheel', (e) => {
   }
 });
 addEventListener('mousedown', (e) => {
-  if (locked && e.button === 2) mouseR = true;
+  if (locked && e.button === 2) {
+    mouseR = true;
+    if (wi === 3 && !over) { pendingStab = true; playKnife('Stab'); fireReq = 0.15; stabFireUntil = performance.now() + 120; }
+  }
   if (locked && e.button === 0) { mouse = true; fireReq = 0.15; }
 });
 addEventListener('mouseup', (e) => {
@@ -367,7 +407,7 @@ function currentInput() {
     ads: adsT,
     yaw: P.yaw,
     pitch: P.pitch,
-    fire: locked && mouse,
+    fire: locked && (mouse || performance.now() < stabFireUntil),
     reload: reloadPressed,
     rttMs,
     weapon: wi,
@@ -463,6 +503,7 @@ function applyRecoil(weaponIdx) {
 function shoot() {
   if (reload > 0 || cd > 0 || swOut > 0 || swDraw > 0) return;
   if (ammo <= 0) { startReload(); return; }
+  if (wi === 3) { if (!pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); } pendingStab = false; }
   if (wi !== 3) ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = wi === 3 ? 0 : 0.04;
   heat = Math.min(1, heat + 0.15);
   applyRecoil(wi);
@@ -552,7 +593,10 @@ function hud() {
 }
 
 function buildGun() {
-  gunModels.forEach((m, i) => { m.visible = i === wi; });
+  gunModels.forEach((m, i) => { m.visible = i === wi && i !== 3; });
+  gun.visible = wi !== 3;
+  lh.visible = wi !== 3;
+  if (knifeRoot) knifeRoot.visible = wi === 3;
   flash.position.set(0, [0.03, 0.05, 0.04, 0][wi], [-0.66, -0.42, -0.78, -0.4][wi]);
   flash.scale.setScalar([1, 0.8, 1.7, 0][wi]);
 }
@@ -567,6 +611,7 @@ function swStep(dt) {
     swOut -= dt;
     if (swOut <= 0) {
       swOut = 0; am[wi] = ammo; wi = swTo; ammo = am[wi]; reload = 0;
+      if (wi === 3) playKnife('Draw');
       buildGun(); swDraw = swDrawMax = W[wi].draw; hud();
     }
   } else if (swDraw > 0) {
@@ -697,7 +742,7 @@ function step(dt) {
 /* ---- viewmodel animation helpers ---- */
 function adsBlend() {
   if (adsT < 0.001) {
-    gun.visible = true;
+    gun.visible = wi !== 3;
     $('cross').style.opacity = 1;
     return;
   }
@@ -710,7 +755,7 @@ function adsBlend() {
   r.y *= 1 - adsT;
   r.z *= 1 - adsT;
   // No scope overlay: ADS is peeking down the sights, gun stays visible.
-  gun.visible = true;
+  gun.visible = wi !== 3;
   $('cross').style.opacity = 1 - adsT * 0.5;
 }
 function lp(a, b, k) {
@@ -903,6 +948,8 @@ net.on('event', ({ event }) => {
       audio.shot(mine ? 0.3 : Math.max(0.02, 0.3 - dist * 0.008));
       if (mine) {
         kick = W[event.weapon].kick;
+        if (event.weapon === 3 && !pendingStab) { slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B'); }
+        if (event.weapon === 3) pendingStab = false;
         flashT = 0.04;
         applyRecoil(event.weapon);
       }
@@ -997,6 +1044,7 @@ function frame(now) {
   toastT = Math.max(0, toastT - dt);
   if (toastT === 0) $('toast').style.opacity = 0;
   kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6, 0.35][wi]);
+  if (knifeMixer) knifeMixer.update(dt);
 
   const spdm = Math.hypot(P.vx, P.vz);
   $('cross').style.setProperty('--g', (5 + heat * 26 + Math.min(1, spdm / 5) * 8) * (1 - adsT * 0.6) + 'px');
