@@ -15,16 +15,17 @@ export const RESPAWN_SECONDS = 3;
 // Online damage balance (torso base per weapon; offline values unchanged).
 // Rifle 34: head 85 / torso 34x3 / legs 17x6. Pistol 45: head 113 (1 shot)
 // / torso 45x3 / legs 23x5. Shotgun 13x8: torso up to 104 at point blank.
-export const ONLINE_DAMAGE = [34, 45, 13];
+export const ONLINE_DAMAGE = [34, 45, 13, 55]; // knife: 55 front / 140 backstab
 export const HIT_MULTIPLIERS = { head: 2.5, torso: 1, leg: 0.5 };
 // Online fire intervals: rifle 600rpm, pistol 300rpm, shotgun 75rpm.
-export const ONLINE_FIRE_INTERVAL = [0.1, 0.2, 0.8];
+export const ONLINE_FIRE_INTERVAL = [0.1, 0.2, 0.8, 0.45];
 // Pellet/bullet reach and damage falloff (full damage to falloffStart,
 // then linear down to minFactor at maxRange; beyond that no hit).
 export const ONLINE_RANGE = [
   { maxRange: 60, falloffStart: 35, minFactor: 0.7 },
   { maxRange: 45, falloffStart: 25, minFactor: 0.6 },
   { maxRange: 12, falloffStart: 6, minFactor: 0.25 },
+  { maxRange: 2.4, falloffStart: 2.4, minFactor: 1 },
 ];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -237,7 +238,14 @@ export class RoomGame {
       ? 1
       : Math.max(range.minFactor,
         1 - (1 - range.minFactor) * (distance - range.falloffStart) / (range.maxRange - range.falloffStart));
-    const damage = Math.max(1, Math.round(ONLINE_DAMAGE[weaponIdx] * HIT_MULTIPLIERS[zone] * falloff));
+    let damage = Math.max(1, Math.round(ONLINE_DAMAGE[weaponIdx] * HIT_MULTIPLIERS[zone] * falloff));
+    if (weaponIdx === 3) {
+      // Knife: flat damage, big backstab bonus when behind the victim.
+      const fx = -Math.sin(victim.state.yaw), fz = -Math.cos(victim.state.yaw);
+      const dx = attacker.state.x - victim.state.x, dz = attacker.state.z - victim.state.z;
+      const len = Math.hypot(dx, dz) || 1;
+      damage = (dx / len) * fx + (dz / len) * fz < -0.3 ? 140 : 55;
+    }
     victim.hp -= damage;
     this.emit({ type: 'hit', victimId, damage, head, zone, hpLeft: Math.max(0, victim.hp) }, attackerId);
     this.emit({ type: 'damageTaken', fromId: attackerId, damage, head, zone }, victimId);

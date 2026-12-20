@@ -33,7 +33,7 @@ function nameSprite(name) {
   return sprite;
 }
 
-const MUZZLE_Z = [-0.85, -0.5, -0.8];
+const MUZZLE_Z = [-0.85, -0.5, -0.8, -0.45];
 function buildRifle() {
   const g = new THREE.Group();
   g.add(
@@ -64,6 +64,15 @@ function buildShotgun() {
   return g;
 }
 
+function buildKnife() {
+  const g = new THREE.Group();
+  g.add(
+    box(0.02, 0.07, 0.34, 0xd7e3ee, 0, 0.02, -0.42),
+    box(0.05, 0.06, 0.16, 0x2a2d33, 0, 0, -0.18),
+  );
+  return g;
+}
+
 function buildAvatar(color, name) {
   const g = new THREE.Group();
   const body = box(0.55, 0.75, 0.32, color, 0, 1.05, 0);
@@ -82,7 +91,7 @@ function buildAvatar(color, name) {
   const armR = box(0.16, 0.16, 0.55, color, 0, -0.05, -0.25);
   aim.add(armR);
   // One model per weapon; visibility follows the snapshot's weapon index.
-  const guns = [buildRifle(), buildPistol(), buildShotgun()];
+  const guns = [buildRifle(), buildPistol(), buildShotgun(), buildKnife()];
   for (const gun of guns) aim.add(gun);
   const flash = new THREE.Mesh(
     new THREE.SphereGeometry(0.09, 8, 6),

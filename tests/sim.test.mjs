@@ -23,10 +23,11 @@ test('map matches v0.1 counts', () => {
   assert.equal(SPAWN_POINTS.length, 8);
 });
 
-test('weapons match v0.1', () => {
-  assert.equal(WEAPONS.length, 3);
-  assert.deepEqual(WEAPONS.map((w) => w.mag), [30, 12, 6]);
-  assert.deepEqual(WEAPONS.map((w) => w.dmg), [34, 50, 15]);
+test('weapons match v0.1 plus fixed knife', () => {
+  assert.equal(WEAPONS.length, 4);
+  assert.deepEqual(WEAPONS.slice(0, 3).map((w) => w.mag), [30, 12, 6]);
+  assert.deepEqual(WEAPONS.slice(0, 3).map((w) => w.dmg), [34, 50, 15]);
+  assert.equal(WEAPONS[3].name, 'ナイフ');
 });
 
 test('forward walk moves -z at walk speed', () => {

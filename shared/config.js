@@ -22,6 +22,8 @@ export const WEAPONS = [
   { name: 'ライフル', mag: 30, cd: 0.1, rl: 1.2, pel: 1, spr: 0.006, dmg: 34, auto: true, rec: 0.003, draw: 0.45, kick: 0.035 },
   { name: 'ピストル', mag: 12, cd: 0.25, rl: 0.9, pel: 1, spr: 0.003, dmg: 50, auto: false, rec: 0.007, draw: 0.3, kick: 0.06 },
   { name: 'ショットガン', mag: 6, cd: 0.8, rl: 2.2, pel: 8, spr: 0.16, dmg: 15, auto: false, rec: 0.018, draw: 0.6, kick: 0.14 },
+  // Knife: fixed melee slot. mag is effectively infinite; HUD shows ∞.
+  { name: 'ナイフ', mag: 999, cd: 0.45, rl: 0.01, pel: 1, spr: 0, dmg: 55, auto: false, rec: 0, draw: 0.25, kick: 0.05 },
 ];
 
 export const HEADSHOT_MULTIPLIER = 3;

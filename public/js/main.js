@@ -57,7 +57,18 @@ addEventListener('resize', () => {
 const P = createPlayerState(OFFLINE_START);
 const keys = {};
 let mouse = false, locked = false, toastT = 0, fireReq = 0, mouseR = false;
-let wi = 0;
+let wi = 0; // set to mainWeapon after loadout load below
+// VALORANT-style loadout: main + sub (chosen in settings) + fixed knife.
+let mainWeapon = 0;
+let subWeapon = 1;
+try {
+  const mw = parseInt(localStorage.getItem('mainWeapon'), 10);
+  const sw2 = parseInt(localStorage.getItem('subWeapon'), 10);
+  if (mw >= 0 && mw <= 2) mainWeapon = mw;
+  if (sw2 >= 0 && sw2 <= 2) subWeapon = sw2;
+} catch (e) { /* storage unavailable */ }
+const loadout = () => [mainWeapon, subWeapon, 3];
+wi = mainWeapon;
 const am = W.map((w) => w.mag);
 let ammo = W[0].mag, reload = 0, cd = 0, heat = 0, kick = 0, flashT = 0, hmT = 0;
 let shots = 0, hits = 0, score = 0, simT = 0;
@@ -214,9 +225,9 @@ addEventListener('keydown', (e) => {
     }
   }
   if (e.code === 'KeyT') { shots = hits = score = 0; hud(); }
-  if (e.code === binds.weapon1) sw(0);
-  if (e.code === binds.weapon2) sw(1);
-  if (e.code === binds.weapon3) sw(2);
+  if (e.code === binds.weapon1) sw(loadout()[0]);
+  if (e.code === binds.weapon2) sw(loadout()[1]);
+  if (e.code === binds.weapon3) sw(3);
   if (e.code === 'Comma') setSens(sens - 0.1);
   if (e.code === 'Period') setSens(sens + 0.1);
   if (e.code === 'KeyG' && locked && mode !== 'online') setMode(over || mode === 'range' ? 'wave' : 'range');
@@ -232,7 +243,7 @@ addEventListener('wheel', (e) => {
     // flicking the mouse while scrolling lurches you sideways.
     lurchT = 0.14;
   } else {
-    sw((wi + (e.deltaY > 0 ? 1 : 2)) % 3);
+    { const lo = loadout(); const cur = Math.max(0, lo.indexOf(wi)); sw(lo[(cur + (e.deltaY > 0 ? 1 : 2)) % 3]); }
   }
 });
 addEventListener('mousedown', (e) => {
@@ -259,7 +270,7 @@ function queueSaveSettings() {
     fetch('/api/settings', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sens, baseFov, volumePct, binds, wheelMode, maps: loadMaps() }),
+      body: JSON.stringify({ sens, baseFov, volumePct, binds, wheelMode, mainWeapon, subWeapon, maps: loadMaps() }),
     }).catch(() => { /* guest mode */ });
   }, 800);
 }
@@ -268,6 +279,9 @@ addEventListener('account-settings', (e) => {
   if (typeof s.sens === 'number') setSens(s.sens);
   if (typeof s.baseFov === 'number') baseFov = Math.max(60, Math.min(110, s.baseFov));
   if (typeof s.volumePct === 'number') volumePct = Math.max(0, Math.min(100, s.volumePct));
+  if (Number.isInteger(s.mainWeapon) && s.mainWeapon >= 0 && s.mainWeapon <= 2) mainWeapon = s.mainWeapon;
+  if (Number.isInteger(s.subWeapon) && s.subWeapon >= 0 && s.subWeapon <= 2) subWeapon = s.subWeapon;
+  syncLoadoutUI();
   if (s.binds) {
     for (const [action] of BIND_ACTIONS) {
       if (typeof s.binds[action] === 'string') binds[action] = s.binds[action];
@@ -296,6 +310,25 @@ initMenu({
 });
 $('help2').textContent = $('help').textContent;
 const openSettings = () => { $('settingsOv').style.display = 'flex'; };
+function syncLoadoutUI() {
+  $('mainWeapon').value = String(mainWeapon);
+  $('subWeapon').value = String(subWeapon);
+  $('weaponSlots').innerHTML = '';
+  hud();
+}
+$('mainWeapon').addEventListener('change', (e) => {
+  mainWeapon = parseInt(e.target.value, 10);
+  if (mainWeapon === subWeapon) subWeapon = [0, 1, 2].find((i) => i !== mainWeapon);
+  try { localStorage.setItem('mainWeapon', mainWeapon); localStorage.setItem('subWeapon', subWeapon); } catch (err) { /* ignore */ }
+  syncLoadoutUI(); queueSaveSettings();
+});
+$('subWeapon').addEventListener('change', (e) => {
+  subWeapon = parseInt(e.target.value, 10);
+  if (subWeapon === mainWeapon) mainWeapon = [0, 1, 2].find((i) => i !== subWeapon);
+  try { localStorage.setItem('mainWeapon', mainWeapon); localStorage.setItem('subWeapon', subWeapon); } catch (err) { /* ignore */ }
+  syncLoadoutUI(); queueSaveSettings();
+});
+syncLoadoutUI();
 $('btnSettings').addEventListener('click', openSettings);
 $('btnSettingsPause').addEventListener('click', openSettings);
 $('btnSettingsClose').addEventListener('click', () => { $('settingsOv').style.display = 'none'; });
@@ -411,6 +444,7 @@ const RECOIL_YAW_PATTERN = [
   [0, 0.35, 0.55, 0.3, -0.15, -0.5, -0.55, -0.25, 0.1, 0.45, -0.35, -0.1], // rifle
   [0.4, -0.3, 0.25, -0.45, 0.35, -0.2], // pistol
   [0.3, -0.25, 0.35, -0.3], // shotgun
+  [0], // knife
 ];
 let recoilIndex = 0;
 let recoilWeapon = -1;
@@ -430,10 +464,10 @@ function applyRecoil(weaponIdx) {
 function shoot() {
   if (reload > 0 || cd > 0 || swOut > 0 || swDraw > 0) return;
   if (ammo <= 0) { startReload(); return; }
-  ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = 0.04;
+  if (wi !== 3) ammo--; fireReq = 0; cd = W[wi].cd; shots += W[wi].pel; kick = W[wi].kick; flashT = wi === 3 ? 0 : 0.04;
   heat = Math.min(1, heat + 0.15);
   applyRecoil(wi);
-  audio.shot();
+  if (wi !== 3) audio.shot();
   const w = W[wi];
   const sp = w.spr + heat * 0.03 * (w.pel > 1 ? 0 : 1) + (Math.hypot(P.vx, P.vz) > 1 ? 0.02 : 0) + (P.ground ? 0 : 0.09);
   for (let pi = 0; pi < w.pel; pi++) {
@@ -443,7 +477,7 @@ function shoot() {
       camera,
     );
     const hit = ray.intersectObjects(pickables, false)
-      .find((h) => !(h.object.userData.target && !h.object.userData.target.alive));
+      .find((h) => !(h.object.userData.target && !h.object.userData.target.alive) && (wi !== 3 || h.distance <= 2.4));
     if (hit) {
       const t = hit.object.userData.target;
       const en = hit.object.userData.enemy;
@@ -455,7 +489,7 @@ function shoot() {
         hmT = 0.15;
       } else if (en) {
         hitEnemy(en, hit.object.userData.head, w.dmg);
-      } else {
+      } else if (wi !== 3) {
         const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
         addBulletHole(hit.point, n);
       }
@@ -473,6 +507,8 @@ const WEAPON_ICONS = [
   '<svg viewBox="0 0 120 36"><path d="M38 10h44l10 3v5H58l-2 14H42l2-14H38z"/></svg>',
   // Shotgun silhouette
   '<svg viewBox="0 0 120 36"><path d="M4 13h16l5-2h26l4 3h42l17 2v5l-17 1H62l-3 6H46l3-6H30l-5 5H14l4-5H4z"/></svg>',
+  // Knife silhouette
+  '<svg viewBox="0 0 120 36"><path d="M18 26l34-8 44-10 6-2-4 7-40 14-34 6zM14 22l8 6-5 4-7-6z"/></svg>',
 ];
 function hud() {
   const showHp = mode === 'online' || mode === 'wave';
@@ -485,28 +521,30 @@ function hud() {
   }
   const reloading = reload > 0 || (mode === 'online' && onlineReloading);
   $('ammo').className = (reloading ? 'rl ' : '') + (ammo <= Math.ceil(W[wi].mag * 0.25) ? 'low' : '');
-  $('ammo').innerHTML = '<small>' + W[wi].name + '</small><b>' + ammo + '</b><i>/ ' + W[wi].mag + '</i>';
+  $('ammo').innerHTML = wi === 3 ? '<small>ナイフ</small><b>∞</b>' : '<small>' + W[wi].name + '</small><b>' + ammo + '</b><i>/ ' + W[wi].mag + '</i>';
   // Weapon slots (bottom right): selected weapon highlighted.
   // VALORANT-style weapon cards (bottom right): silhouette, name, ammo.
   const slots = $('weaponSlots');
   knownAmmo[wi] = ammo;
+  const lo = loadout();
   if (!slots.children.length) {
-    for (let i = 0; i < W.length; i++) {
+    lo.forEach((weaponIdx, slot) => {
       const d = document.createElement('div');
       d.className = 'wslot';
       d.innerHTML =
-        '<span class="wkey">' + (i + 1) + '</span>' +
-        '<span class="wicon">' + WEAPON_ICONS[i] + '</span>' +
-        '<span class="wmeta"><span class="wname">' + W[i].name + '</span>' +
+        '<span class="wkey">' + (slot + 1) + '</span>' +
+        '<span class="wicon">' + WEAPON_ICONS[weaponIdx] + '</span>' +
+        '<span class="wmeta"><span class="wname">' + (slot === 0 ? 'メイン ' : slot === 1 ? 'サブ ' : '') + W[weaponIdx].name + '</span>' +
         '<span class="wammo"></span></span>';
       slots.append(d);
-    }
+    });
   }
-  for (let i = 0; i < W.length; i++) {
-    const d = slots.children[i];
-    d.classList.toggle('selected', i === wi);
-    d.querySelector('.wammo').textContent = knownAmmo[i] + ' / ' + W[i].mag;
-  }
+  lo.forEach((weaponIdx, slot) => {
+    const d = slots.children[slot];
+    if (!d) return;
+    d.classList.toggle('selected', weaponIdx === wi);
+    d.querySelector('.wammo').textContent = weaponIdx === 3 ? '∞' : knownAmmo[weaponIdx] + ' / ' + W[weaponIdx].mag;
+  });
   const acc = shots ? Math.round((hits / shots) * 100) : 0;
   $('stats').innerHTML =
     (mode === 'online' ? 'オンライン ' + onlineCount + '人 / 残り ' + Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0') + '<br>' : '') +
@@ -516,8 +554,8 @@ function hud() {
 
 function buildGun() {
   gunModels.forEach((m, i) => { m.visible = i === wi; });
-  flash.position.set(0, [0.03, 0.05, 0.04][wi], [-0.66, -0.42, -0.78][wi]);
-  flash.scale.setScalar([1, 0.8, 1.7][wi]);
+  flash.position.set(0, [0.03, 0.05, 0.04, 0][wi], [-0.66, -0.42, -0.78, -0.4][wi]);
+  flash.scale.setScalar([1, 0.8, 1.7, 0][wi]);
 }
 function sw(i) {
   if (i === wi || i >= W.length || swOut > 0) return;
@@ -664,7 +702,7 @@ function adsBlend() {
     $('cross').style.opacity = 1;
     return;
   }
-  const A = [[0, -0.1, -0.48], [0, -0.115, -0.5], [0, -0.085, -0.5]][wi];
+  const A = [[0, -0.1, -0.48], [0, -0.115, -0.5], [0, -0.085, -0.5], [0.05, -0.12, -0.55]][wi];
   const p = gun.position, r = gun.rotation;
   p.x += (A[0] - p.x) * adsT;
   p.y += (A[1] - p.y) * adsT;
@@ -680,7 +718,7 @@ function lp(a, b, k) {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 function updHands(p) {
-  const sup = [[0, -0.07, -0.37], [-0.035, -0.1, -0.03], [0, -0.085, pumpM.position.z]][wi];
+  const sup = [[0, -0.07, -0.37], [-0.035, -0.1, -0.03], [0, -0.085, pumpM.position.z], [0.15, -0.3, 0.1]][wi];
   let t = sup;
   if (reload > 0) {
     if (wi < 2) {
@@ -959,7 +997,7 @@ function frame(now) {
   lurchT = Math.max(0, lurchT - dt);
   toastT = Math.max(0, toastT - dt);
   if (toastT === 0) $('toast').style.opacity = 0;
-  kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6][wi]);
+  kick = Math.max(0, kick - dt * [0.5, 0.8, 0.6, 0.35][wi]);
 
   const spdm = Math.hypot(P.vx, P.vz);
   $('cross').style.setProperty('--g', (5 + heat * 26 + Math.min(1, spdm / 5) * 8) * (1 - adsT * 0.6) + 'px');
@@ -983,24 +1021,24 @@ function frame(now) {
   }
   const sprT = keys.ShiftLeft && spdm > 5 && P.ground && !mouse && cd <= 0 && reload <= 0 ? 1 : 0;
   sprS += (sprT - sprS) * Math.min(1, dt * (sprT ? 8 : 16));
-  const idl = Math.sin((performance.now() / 1000) * [1.4, 1.8, 1.1][wi]) * [0.003, 0.004, 0.005][wi];
+  const idl = Math.sin((performance.now() / 1000) * [1.4, 1.8, 1.1, 1.6][wi]) * [0.003, 0.004, 0.005, 0.004][wi];
   updHands(rpP);
   const adsOn = mouseR && locked && reload <= 0 && swOut <= 0 && swDraw <= 0 && !over;
   adsT += ((adsOn ? 1 : 0) - adsT) * Math.min(1, dt * (adsOn ? 12 : 16));
-  const tf = baseFov + ([55, 60, 65][wi] - 75) * adsT;
+  const tf = baseFov + ([55, 60, 65, 75][wi] - 75) * adsT;
   if (Math.abs(camera.fov - tf) > 0.01) {
     camera.fov = tf;
     camera.updateProjectionMatrix();
   }
   gun.position.set(
-    0.2 + [0.08, 0.04, 0.1][wi] * dr + Math.sin(bobT) * 0.006 * bp - rp * 0.03 - sprS * [0.04, 0, 0.05][wi],
-    -0.15 + rp * 0.03 - dr * [0.22, 0.18, 0.32][wi] + ry + idl - sprS * 0.05 + Math.abs(Math.cos(bobT)) * 0.005 * bp,
+    0.2 + [0.08, 0.04, 0.1, 0.05][wi] * dr + Math.sin(bobT) * 0.006 * bp - rp * 0.03 - sprS * [0.04, 0, 0.05, 0.02][wi],
+    -0.15 + rp * 0.03 - dr * [0.22, 0.18, 0.32, 0.15][wi] + ry + idl - sprS * 0.05 + Math.abs(Math.cos(bobT)) * 0.005 * bp,
     -0.65 + kick + rz,
   );
   gun.rotation.set(
-    rp * [0.2, 0.3, 0.25][wi] - dr * [0.6, 0.95, 0.45][wi] + kick * [1.5, 4, 3][wi] + sprS * [0.15, 0.3, -0.1][wi],
-    -sprS * [0.35, 0.2, 0.5][wi],
-    rp * [0.15, 0.25, 0.4][wi] + dr * [0.25, 0.1, 0.35][wi],
+    rp * [0.2, 0.3, 0.25, 0][wi] - dr * [0.6, 0.95, 0.45, 0.5][wi] + kick * [1.5, 4, 3, 6][wi] + sprS * [0.15, 0.3, -0.1, 0.1][wi],
+    -sprS * [0.35, 0.2, 0.5, 0.3][wi] - kick * (wi === 3 ? 8 : 0),
+    rp * [0.15, 0.25, 0.4, 0][wi] + dr * [0.25, 0.1, 0.35, 0.2][wi] + kick * (wi === 3 ? 5 : 0),
   );
   adsBlend();
   if (wi === 2) {

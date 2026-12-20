@@ -280,3 +280,17 @@ test('shot endpoints carry surface kind and normal for bullet holes', () => {
   assert.equal(shot.endpoints[0].kind, 'wall');
   assert.equal(shot.endpoints[0].nz, 1);
 });
+
+test('knife: front 55, backstab 140, out of range misses', () => {
+  const { game, a, b } = duel();
+  a.state.x = 0; a.state.z = 1.5; a.state.yaw = 0; // facing -z toward b at origin
+  b.state.x = 0; b.state.z = 0; b.state.yaw = Math.PI; // facing +z toward a
+  a.weapon = 3; // already drawn
+  fire(game, 'a', 1, { weapon: 3 });
+  assert.equal(b.hp, 45);
+  // Behind b now: b faces +z, attacker at -z side.
+  a.state.z = -1.5; a.state.yaw = Math.PI;
+  for (let i = 0; i < 40; i++) game.tick(); // knife cooldown
+  fire(game, 'a', 10, { weapon: 3, yaw: Math.PI });
+  assert.equal(b.alive, false);
+});

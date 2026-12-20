@@ -52,7 +52,15 @@ export function buildViewmodel() {
   bx(g, 0.01, 0.02, 0.01, 0, 0.058, -0.66, DK); bx(g, 0.07, 0.012, 0.06, 0, 0.055, 0.02, AC);
   gunModels.push(g);
 
-  [[0, -0.1, 0.115], [0, -0.075, 0.045], [0, -0.085, 0.1]].forEach((p, i) => {
+  g = new THREE.Group(); // ナイフ
+  { const blade = bx(g, 0.008, 0.045, 0.3, 0, 0.01, -0.22, 0xd7e3ee); blade.rotation.x = 0.06; }
+  bx(g, 0.006, 0.02, 0.08, 0, 0.035, -0.4, 0xeaf2f9);
+  bx(g, 0.03, 0.012, 0.03, 0, 0, -0.06, AC);
+  bx(g, 0.028, 0.04, 0.13, 0, -0.01, 0.02, DK);
+  g.rotation.z = -0.25;
+  gunModels.push(g);
+
+  [[0, -0.1, 0.115], [0, -0.075, 0.045], [0, -0.085, 0.1], [0, -0.03, 0.03]].forEach((p, i) => {
     const h = mkHand(1);
     h.position.set(p[0], p[1], p[2]);
     gunModels[i].add(h);

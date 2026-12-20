@@ -18,7 +18,7 @@ test('sanitizeInput clamps and rejects non-finite values', () => {
   assert.equal(input.ads, 1);
   assert.equal(input.yaw, 0);
   assert.equal(input.pitch, 1.5);
-  assert.equal(input.weapon, 2);
+  assert.equal(input.weapon, 3); // clamped to knife index
   assert.equal(input.sprint, true);
   assert.equal(input.jump, false);
 });
