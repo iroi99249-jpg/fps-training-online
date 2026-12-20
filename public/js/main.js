@@ -313,8 +313,7 @@ const openSettings = () => { $('settingsOv').style.display = 'flex'; };
 function syncLoadoutUI() {
   $('mainWeapon').value = String(mainWeapon);
   $('subWeapon').value = String(subWeapon);
-  $('weaponSlots').innerHTML = '';
-  hud();
+  $('weaponSlots').innerHTML = ''; // rebuilt by hud() on the next frame
 }
 $('mainWeapon').addEventListener('change', (e) => {
   mainWeapon = parseInt(e.target.value, 10);
