@@ -272,7 +272,10 @@ addEventListener('keydown', (e) => {
   if (e.code === binds.weapon1) sw(loadout()[0]);
   if (e.code === binds.weapon2) sw(loadout()[1]);
   if (e.code === binds.weapon3) sw(3);
-  if (e.code === binds.inspect && locked && !over && inspectT <= 0 && reload <= 0) inspectT = 1.8;
+  if (e.code === binds.inspect && locked && !over && inspectT <= 0 && reload <= 0) {
+    if (wi === 3 && knifeActions.Inspect) { inspectT = 2.7; playKnife('Inspect'); }
+    else inspectT = 1.8;
+  }
   if (e.code === 'Comma') setSens(sens - 0.1);
   if (e.code === 'Period') setSens(sens + 0.1);
   if (e.code === 'KeyG' && locked && mode !== 'online') setMode(over || mode === 'range' ? 'wave' : 'range');
@@ -1177,8 +1180,7 @@ function frame(now) {
       const env = Math.sin(Math.min(1, p) * Math.PI);
       const turn = Math.sin(p * Math.PI * 2) * 0.55;
       if (wi === 3 && knifeRoot) {
-        knifeRoot.position.set(-0.1 * env, 0.07 * env, 0.08 * env);
-        knifeRoot.rotation.set(-0.35 * env, turn * env, 0.5 * env);
+        // Knife inspect is the GLB's own Inspect clip; no procedural offset.
       } else {
         gun.position.x -= 0.1 * env;
         gun.position.y += 0.07 * env;
