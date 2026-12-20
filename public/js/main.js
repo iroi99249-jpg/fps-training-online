@@ -57,6 +57,7 @@ let stabFireUntil = 0;
 // point (Slash hit frame 0.30s, Stab peak 0.34s), not on click.
 let knifeAttackAt = 0;
 let knifeAnimPlayed = false;
+let knifeBusyUntil = 0; // no new knife attack until the motion ends
 function playKnife(name, loop = false) {
   const action = knifeActions[name];
   if (!action) return;
@@ -290,14 +291,17 @@ addEventListener('wheel', (e) => {
 addEventListener('mousedown', (e) => {
   if (locked && e.button === 2) {
     mouseR = true;
-    if (wi === 3 && !over) { pendingStab = true; knifeAnimPlayed = true; playKnife('Stab'); knifeAttackAt = performance.now() + 340; }
+    if (wi === 3 && !over && performance.now() >= knifeBusyUntil) { pendingStab = true; knifeAnimPlayed = true; playKnife('Stab'); knifeAttackAt = performance.now() + 340; knifeBusyUntil = performance.now() + 580; }
   }
   if (locked && e.button === 0) {
     mouse = true;
     if (wi === 3 && !over) {
-      pendingStab = false; knifeAnimPlayed = true;
-      slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B');
-      knifeAttackAt = performance.now() + 300;
+      if (performance.now() >= knifeBusyUntil) {
+        pendingStab = false; knifeAnimPlayed = true;
+        slashFlip = !slashFlip; playKnife(slashFlip ? 'Slash' : 'Slash_B');
+        knifeAttackAt = performance.now() + 300;
+        knifeBusyUntil = performance.now() + 600;
+      }
     } else fireReq = 0.15;
   }
 });
