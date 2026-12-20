@@ -1,0 +1,204 @@
+/* Tactical interface refresh — presentation only. Existing DOM IDs and game logic stay intact. */
+:root{
+  color-scheme:dark;
+  --ui-bg:#080d14;
+  --ui-panel:rgba(13,22,33,.94);
+  --ui-panel-2:rgba(20,32,47,.92);
+  --ui-line:rgba(119,166,194,.24);
+  --ui-line-strong:rgba(85,214,245,.58);
+  --ui-cyan:#55d6f5;
+  --ui-blue:#7778f5;
+  --ui-text:#e8f1fa;
+  --ui-muted:#91a4b7;
+  --ui-warn:#ffb454;
+  --ui-danger:#ff5a68;
+  --ui-radius:5px;
+  --ui-shadow:0 18px 60px rgba(0,0,0,.42);
+}
+html,body{background:var(--ui-bg);color:var(--ui-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Hiragino Sans","Yu Gothic",sans-serif}
+button,input,select{font:inherit}
+button{
+  min-height:38px;padding:9px 14px!important;border:1px solid var(--ui-line-strong)!important;
+  border-radius:var(--ui-radius)!important;background:linear-gradient(180deg,#1a3042,#112131)!important;
+  color:var(--ui-text)!important;font-size:13px!important;font-weight:650!important;letter-spacing:.035em;
+  box-shadow:inset 0 1px rgba(255,255,255,.06);transition:background .16s,border-color .16s,transform .16s,box-shadow .16s;
+}
+button:hover:not(:disabled){background:linear-gradient(180deg,#24465b,#183247)!important;border-color:var(--ui-cyan)!important;box-shadow:0 0 18px rgba(85,214,245,.12);transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(0)}
+button:disabled{opacity:.38;filter:saturate(.45)}
+input[type=text],select{
+  min-height:36px;box-sizing:border-box;padding:8px 11px!important;border:1px solid var(--ui-line)!important;
+  border-radius:var(--ui-radius)!important;background:#0a1420!important;color:var(--ui-text)!important;
+  outline:none;accent-color:var(--ui-cyan)
+}
+input[type=text]:focus,select:focus{border-color:var(--ui-cyan)!important;box-shadow:0 0 0 2px rgba(85,214,245,.12)}
+input[type=range]{accent-color:var(--ui-cyan)}
+canvas{outline:none}
+
+/* In-game HUD */
+#stats{
+  top:22px!important;left:24px!important;min-width:180px;padding:11px 14px!important;
+  border:1px solid var(--ui-line);border-left:2px solid var(--ui-cyan);
+  background:linear-gradient(105deg,rgba(8,16,26,.88),rgba(8,16,26,.34));
+  color:#dceaf5!important;font-size:11px!important;line-height:1.9!important;letter-spacing:.12em!important;
+  text-shadow:0 1px 3px #000!important;backdrop-filter:blur(8px)
+}
+#killLog{
+  top:22px!important;right:24px!important;max-width:min(36vw,360px);padding:8px 12px!important;
+  border-right:2px solid var(--ui-cyan);background:linear-gradient(270deg,rgba(8,16,26,.8),transparent);
+  color:#e8f1fa!important;font-size:11px!important;letter-spacing:.08em!important
+}
+#hpWrap{
+  left:24px!important;bottom:24px!important;gap:12px!important;padding:10px 14px!important;
+  border:1px solid var(--ui-line);border-left:2px solid var(--ui-cyan);
+  background:linear-gradient(90deg,rgba(8,16,26,.9),rgba(8,16,26,.38));backdrop-filter:blur(8px)
+}
+#hpText{font-size:38px!important;color:var(--ui-text)!important;font-weight:650!important;letter-spacing:-.05em}
+#hpBarWrap{width:112px!important;height:3px!important;background:rgba(255,255,255,.18)!important}
+#hpBar{background:var(--ui-cyan)!important}
+#hpText[style*="255a4d"],#hpBar[style*="255a4d"]{color:var(--ui-danger)!important;background:var(--ui-danger)!important}
+#ammo{
+  right:24px!important;bottom:24px!important;min-width:150px;padding:12px 15px!important;
+  border:1px solid var(--ui-line);border-right:2px solid var(--ui-cyan);
+  background:linear-gradient(270deg,rgba(8,16,26,.92),rgba(8,16,26,.42));
+  gap:7px!important;backdrop-filter:blur(8px)
+}
+#ammo small{font-size:10px!important;letter-spacing:.2em!important;color:var(--ui-muted);text-transform:uppercase}
+#ammo b{font-size:42px!important;font-weight:650!important;letter-spacing:-.06em;color:var(--ui-text)}
+#ammo i{font-size:14px!important;color:var(--ui-muted)}
+#ammo.low b{color:var(--ui-danger)!important}
+#rb{right:24px!important;bottom:17px!important;width:150px!important;height:3px!important;background:rgba(255,255,255,.16)!important}
+#rbi{background:var(--ui-cyan)!important}
+#weaponSlots{right:24px!important;bottom:126px!important;gap:5px!important}
+#weaponSlots>div{padding:6px 10px!important;min-width:138px;border:1px solid var(--ui-line);border-right:2px solid transparent;background:rgba(8,16,26,.66);font-size:10px!important;letter-spacing:.12em!important}
+#cross i{background:rgba(226,246,255,.95)!important;box-shadow:0 0 4px rgba(0,0,0,.9)!important}
+#cross::after{background:var(--ui-cyan)!important;box-shadow:0 0 5px var(--ui-cyan)}
+#hm{border-color:var(--ui-cyan)!important;filter:drop-shadow(0 0 4px rgba(85,214,245,.6))}
+#toast{top:76px!important;color:var(--ui-cyan)!important;font-size:13px!important;font-weight:700!important;letter-spacing:.24em!important;text-shadow:0 2px 10px #000!important}
+#hurt{box-shadow:inset 0 0 130px 24px rgba(220,30,48,.48)!important}
+#go{font-size:24px!important;letter-spacing:.18em!important;color:var(--ui-text);text-shadow:0 3px 18px #000!important}
+#go small{font-size:13px;line-height:2;color:var(--ui-muted)}
+
+/* Main menu and room lobby */
+#ov{
+  align-items:stretch!important;justify-content:flex-start!important;text-align:left!important;
+  padding:clamp(18px,4vh,42px) clamp(18px,5vw,72px)!important;gap:16px;
+  overflow-y:auto!important;cursor:default!important;
+  background:
+    radial-gradient(ellipse at 78% 16%,rgba(48,112,148,.18),transparent 38%),
+    linear-gradient(135deg,rgba(5,10,17,.97),rgba(10,19,29,.96) 58%,rgba(7,13,22,.98))!important;
+  backdrop-filter:blur(14px)!important
+}
+#ov::before{
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.16;
+  background-image:linear-gradient(rgba(120,180,210,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(120,180,210,.12) 1px,transparent 1px);
+  background-size:44px 44px;mask-image:linear-gradient(90deg,#000,transparent 85%)
+}
+#ov>h1{
+  position:relative;margin:0!important;padding:0 0 15px!important;border-bottom:1px solid var(--ui-line);
+  font-size:clamp(20px,2.4vw,30px)!important;font-weight:750!important;letter-spacing:.13em!important;
+  color:#f0f7fc;text-align:left!important
+}
+#ov>h1::after{content:" / TRAINING SYSTEM";font-size:10px;letter-spacing:.2em;color:var(--ui-cyan);vertical-align:middle;margin-left:12px}
+#menuMain,#lobby{
+  position:relative;width:min(1120px,100%);max-width:1120px!important;margin:0 auto!important;
+  box-sizing:border-box;padding:clamp(14px,2.4vw,28px)!important;
+  border:1px solid var(--ui-line);border-top:2px solid var(--ui-cyan);
+  border-radius:7px;background:linear-gradient(145deg,rgba(17,29,43,.96),rgba(9,17,27,.96));
+  box-shadow:var(--ui-shadow);text-align:left!important
+}
+#menuMain{
+  display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);
+  grid-template-areas:
+    "intro intro"
+    "offline account"
+    "help name"
+    "map map"
+    "create create"
+    "join join"
+    "rooms rooms"
+    "list list"
+    "status status";
+  gap:10px 24px;align-items:center
+}
+#menuMain>p{margin:0!important;min-width:0}
+#menuMain>p:nth-of-type(1){grid-area:intro;color:var(--ui-muted);font-size:13px!important;line-height:1.7}
+#menuMain>p:nth-of-type(2){grid-area:offline}
+#menuMain>p:nth-of-type(2) button{min-height:48px!important;padding:12px 24px!important;font-size:15px!important;background:linear-gradient(110deg,#14516a,#173c5a)!important}
+#accountArea{grid-area:account;justify-self:end;color:var(--ui-muted);font-size:12px!important;text-align:right}
+#help2{grid-area:help;max-width:600px!important;color:var(--ui-muted);font-size:11px!important}
+#menuMain>p:nth-of-type(5){grid-area:name;justify-self:end;color:var(--ui-muted);font-size:12px!important}
+#mapRow{grid-area:map;padding-top:8px;border-top:1px solid var(--ui-line);color:var(--ui-muted);font-size:12px!important}
+#menuMain>p:nth-of-type(7){grid-area:create;display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--ui-line)}
+#menuMain>p:nth-of-type(8){grid-area:join;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#menuMain>p:nth-of-type(9){grid-area:rooms;color:var(--ui-muted);font-size:12px!important;margin-top:8px!important}
+#roomList{grid-area:list;width:100%!important;max-width:none!important;max-height:210px!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:7px;margin:0!important}
+#onlineStatus{grid-area:status;color:var(--ui-warn)!important;font-size:12px!important}
+.roomRow{
+  max-width:none!important;min-width:0;box-sizing:border-box;margin:0!important;padding:10px 12px!important;
+  border:1px solid var(--ui-line);border-radius:4px!important;background:rgba(24,40,56,.72)!important;
+  color:var(--ui-text);font-size:12px!important;gap:10px
+}
+.roomRow span{overflow-wrap:anywhere}
+#lobby{max-width:900px!important}
+#lobbyKind{color:var(--ui-muted);font-size:12px!important}
+#lobbyCode{display:inline-block;margin:5px 0 12px;padding:10px 18px;border:1px dashed var(--ui-line-strong);background:rgba(85,214,245,.06);color:var(--ui-cyan);font-size:34px!important;letter-spacing:.28em!important}
+#lobbyMembers{width:100%!important;max-width:none!important;max-height:40vh!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:14px 0!important}
+#lobbyNotice,#lobbyWait{color:var(--ui-muted);font-size:12px!important}
+#btnStart{background:linear-gradient(110deg,#12617a,#1d5271)!important;min-width:180px}
+#err{position:relative;color:var(--ui-danger)!important;font-size:12px!important;margin:0!important}
+
+/* Sensitivity control in menu */
+#set{
+  position:relative;box-sizing:border-box;width:min(1120px,100%);margin:0 auto!important;padding:12px 16px!important;
+  border:1px solid var(--ui-line);border-radius:5px;background:rgba(13,22,33,.78);
+  color:var(--ui-muted);font-size:12px!important
+}
+#set input{accent-color:var(--ui-cyan)}
+#set b{color:var(--ui-cyan)}
+
+/* Pause, scoreboard, results and editor */
+#pauseOv{
+  padding:24px;box-sizing:border-box;overflow-y:auto;
+  background:rgba(4,9,15,.88)!important;backdrop-filter:blur(12px)
+}
+#pauseOv h2{font-size:22px;letter-spacing:.16em}
+#pauseOv>div{width:min(560px,92vw);box-sizing:border-box;border:1px solid var(--ui-line-strong)!important;border-radius:6px!important;background:var(--ui-panel)!important;box-shadow:var(--ui-shadow)}
+#scoreOv{background:rgba(3,8,14,.7)!important;backdrop-filter:blur(5px)}
+#scoreBody{border:1px solid var(--ui-line-strong)!important;border-radius:6px!important;background:var(--ui-panel)!important;box-shadow:var(--ui-shadow);color:var(--ui-text)}
+#deathOv{background:rgba(75,9,18,.48)!important;backdrop-filter:blur(3px)}
+#endOv{background:rgba(4,9,15,.9)!important;backdrop-filter:blur(12px)}
+#endTitle{letter-spacing:.16em}
+#endBody{color:var(--ui-muted)}
+#editorOv{background:rgba(5,11,18,.98)!important;color:var(--ui-text)}
+#editorOv>div>div{color:var(--ui-muted)}
+#editorCanvas{border:1px solid var(--ui-line-strong)!important;border-radius:5px!important}
+#help{display:none!important}
+
+/* Small screens: keep controls reachable and the menu scrollable. */
+@media(max-width:700px){
+  #ov{padding:16px 12px!important;gap:12px}
+  #ov>h1{font-size:18px!important;letter-spacing:.08em!important}
+  #ov>h1::after{display:block;margin:6px 0 0;font-size:9px}
+  #menuMain{grid-template-columns:1fr;grid-template-areas:"intro" "offline" "account" "help" "name" "map" "create" "join" "rooms" "list" "status";gap:9px;padding:14px!important}
+  #accountArea,#menuMain>p:nth-of-type(5){justify-self:start;text-align:left}
+  #menuMain>p:nth-of-type(7),#menuMain>p:nth-of-type(8){align-items:stretch}
+  #menuMain>p:nth-of-type(7) button,#menuMain>p:nth-of-type(8) button{flex:1 1 130px}
+  #roomList,#lobbyMembers{grid-template-columns:1fr}
+  #lobby{padding:14px!important}
+  #stats{top:10px!important;left:10px!important;min-width:0;padding:6px 8px!important;font-size:9px!important}
+  #killLog{top:10px!important;right:10px!important;max-width:42vw;font-size:9px!important}
+  #hpWrap{left:10px!important;bottom:12px!important;padding:7px 9px!important;gap:8px!important}
+  #hpText{font-size:29px!important}
+  #hpBarWrap{width:65px!important}
+  #ammo{right:10px!important;bottom:12px!important;min-width:100px;padding:7px 9px!important}
+  #ammo b{font-size:31px!important}
+  #ammo small{font-size:8px!important}
+  #weaponSlots{right:10px!important;bottom:92px!important}
+  #weaponSlots>div{min-width:108px;font-size:9px!important;padding:4px 6px!important}
+  #rb{right:10px!important;bottom:7px!important;width:100px!important}
+  #toast{top:54px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
