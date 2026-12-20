@@ -187,7 +187,6 @@ $('wheelMode').addEventListener('change', (e) => {
   queueSaveSettings();
 });
 let lurchT = 0; // tap-strafe forward input window
-$('set').addEventListener('click', (e) => e.stopPropagation());
 
 /* ---- input ---- */
 addEventListener('keydown', (e) => {
