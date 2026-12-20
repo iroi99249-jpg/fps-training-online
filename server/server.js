@@ -103,7 +103,12 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
   function bindMember(ws, room, member) {
     // One live socket per member; a reconnect replaces the old socket.
     const old = sockets.get(member.id);
-    if (old && old !== ws) old.close(4000, 'replaced');
+    if (old && old !== ws) {
+      // Detach the previous socket before closing it. Its asynchronous close
+      // event must not mark the newly reconnected member as disconnected.
+      old.memberId = null;
+      old.close(4000, 'replaced');
+    }
     ws.memberId = member.id;
     sockets.set(member.id, ws);
     send(ws, {
@@ -285,7 +290,13 @@ export function startServer({ port = 8080, graceMs = 60_000, expireIntervalMs = 
     ws.on('close', () => {
       const id = ws.memberId;
       if (!id) return;
-      if (sockets.get(id) === ws) sockets.delete(id);
+      // Ignore stale sockets: only the currently registered socket may
+      // transition the member to the disconnected state.
+      if (sockets.get(id) !== ws) {
+        ws.memberId = null;
+        return;
+      }
+      sockets.delete(id);
       ws.memberId = null;
       const result = rooms.disconnect(id);
       if (result) games.get(result.room.code)?.clearInput(id);
