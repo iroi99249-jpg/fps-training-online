@@ -72,7 +72,24 @@ canvas{outline:none}
 #rb{right:24px!important;bottom:17px!important;width:150px!important;height:3px!important;background:rgba(255,255,255,.16)!important}
 #rbi{background:var(--ui-cyan)!important}
 #weaponSlots{right:24px!important;bottom:126px!important;gap:5px!important}
-#weaponSlots>div{padding:6px 10px!important;min-width:138px;border:1px solid var(--ui-line);border-right:2px solid transparent;background:rgba(8,16,26,.66);font-size:10px!important;letter-spacing:.12em!important}
+#weaponSlots{align-items:flex-end}
+.wslot{display:flex;align-items:center;gap:10px;min-width:196px;padding:7px 12px 7px 10px;
+  border:1px solid var(--ui-line);border-right:3px solid transparent;
+  background:linear-gradient(270deg,rgba(8,16,26,.88),rgba(8,16,26,.45));
+  clip-path:polygon(10px 0,100% 0,100% 100%,0 100%,0 10px);
+  opacity:.55;transition:opacity .12s,border-color .12s,background .12s}
+.wslot.selected{opacity:1;border-color:var(--ui-line-strong);border-right-color:var(--ui-cyan);
+  background:linear-gradient(270deg,rgba(20,52,72,.95),rgba(8,16,26,.55))}
+.wslot .wkey{font-size:10px;font-weight:700;color:var(--ui-muted);border:1px solid var(--ui-line);
+  padding:1px 5px;border-radius:3px}
+.wslot.selected .wkey{color:#06222e;background:var(--ui-cyan);border-color:var(--ui-cyan)}
+.wslot .wicon{flex:1;display:flex;justify-content:center}
+.wslot .wicon svg{width:92px;height:28px;fill:#cfe3f2}
+.wslot.selected .wicon svg{fill:#fff;filter:drop-shadow(0 0 4px rgba(85,214,245,.55))}
+.wslot .wmeta{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25}
+.wslot .wname{font-size:10px;letter-spacing:.18em;color:var(--ui-muted)}
+.wslot.selected .wname{color:var(--ui-cyan)}
+.wslot .wammo{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--ui-text)}
 #cross i{background:rgba(226,246,255,.95)!important;box-shadow:0 0 4px rgba(0,0,0,.9)!important}
 #cross::after{background:var(--ui-cyan)!important;box-shadow:0 0 5px var(--ui-cyan)}
 #hm{border-color:var(--ui-cyan)!important;filter:drop-shadow(0 0 4px rgba(85,214,245,.6))}
@@ -198,7 +215,7 @@ canvas{outline:none}
   #ammo b{font-size:31px!important}
   #ammo small{font-size:8px!important}
   #weaponSlots{right:10px!important;bottom:92px!important}
-  #weaponSlots>div{min-width:108px;font-size:9px!important;padding:4px 6px!important}
+  .wslot{min-width:150px;padding:5px 8px}.wslot .wicon svg{width:64px;height:20px}.wslot .wammo{font-size:12px}
   #rb{right:10px!important;bottom:7px!important;width:100px!important}
   #toast{top:54px!important}
 }

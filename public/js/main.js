@@ -465,6 +465,15 @@ function shoot() {
   hud();
 }
 
+const knownAmmo = W.map((w) => w.mag);
+const WEAPON_ICONS = [
+  // Rifle silhouette
+  '<svg viewBox="0 0 120 36"><path d="M4 14h14l4-3h34l3-4h10l2 4h34l9 2v4l-9 1H76l-2 8h-7l2-8H52l-3 10h-8l3-10H30l-4 6H18l3-6H4z"/></svg>',
+  // Pistol silhouette
+  '<svg viewBox="0 0 120 36"><path d="M38 10h44l10 3v5H58l-2 14H42l2-14H38z"/></svg>',
+  // Shotgun silhouette
+  '<svg viewBox="0 0 120 36"><path d="M4 13h16l5-2h26l4 3h42l17 2v5l-17 1H62l-3 6H46l3-6H30l-5 5H14l4-5H4z"/></svg>',
+];
 function hud() {
   const showHp = mode === 'online' || mode === 'wave';
   $('hpWrap').style.display = showHp ? 'flex' : 'none';
@@ -478,21 +487,25 @@ function hud() {
   $('ammo').className = (reloading ? 'rl ' : '') + (ammo <= Math.ceil(W[wi].mag * 0.25) ? 'low' : '');
   $('ammo').innerHTML = '<small>' + W[wi].name + '</small><b>' + ammo + '</b><i>/ ' + W[wi].mag + '</i>';
   // Weapon slots (bottom right): selected weapon highlighted.
+  // VALORANT-style weapon cards (bottom right): silhouette, name, ammo.
   const slots = $('weaponSlots');
+  knownAmmo[wi] = ammo;
   if (!slots.children.length) {
     for (let i = 0; i < W.length; i++) {
       const d = document.createElement('div');
-      d.style.cssText = 'padding:2px 0;font-size:12px;letter-spacing:.2em;text-align:right;text-shadow:0 1px 3px rgba(0,0,0,.6);transition:opacity .12s;font-variant-numeric:tabular-nums';
+      d.className = 'wslot';
+      d.innerHTML =
+        '<span class="wkey">' + (i + 1) + '</span>' +
+        '<span class="wicon">' + WEAPON_ICONS[i] + '</span>' +
+        '<span class="wmeta"><span class="wname">' + W[i].name + '</span>' +
+        '<span class="wammo"></span></span>';
       slots.append(d);
     }
   }
   for (let i = 0; i < W.length; i++) {
     const d = slots.children[i];
-    const selected = i === wi;
-    const ammoText = selected ? ` ${ammo}` : '';
-    d.textContent = `${i + 1}  ${W[i].name}${ammoText}`;
-    d.style.opacity = selected ? '1' : '0.4';
-    d.style.fontWeight = selected ? '600' : '300';
+    d.classList.toggle('selected', i === wi);
+    d.querySelector('.wammo').textContent = knownAmmo[i] + ' / ' + W[i].mag;
   }
   const acc = shots ? Math.round((hits / shots) * 100) : 0;
   $('stats').innerHTML =
