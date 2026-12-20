@@ -57,6 +57,7 @@ export const SPAWN_POINTS = [
 export const WALL_DEFS = BOX_DEFS.slice(0, 4);
 export const DEFAULT_MAP = {
   name: '射撃訓練場',
+  size: { w: 40, d: 40 },
   boxes: BOX_DEFS.slice(4),
   spawns: SPAWN_POINTS.map((s) => ({ x: s.x, z: s.z, yaw: s.yaw })),
 };
@@ -69,11 +70,13 @@ export function sanitizeMap(input) {
   if (!Array.isArray(input.boxes) || !Array.isArray(input.spawns)) return null;
   if (input.boxes.length > 200 || input.spawns.length < 2 || input.spawns.length > 8) return null;
   const name = String(input.name ?? '自作マップ').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || '自作マップ';
+  const sizeW = Math.round(clampN(input.size?.w, 20, 80, 40) / 2) * 2;
+  const sizeD = Math.round(clampN(input.size?.d, 20, 80, 40) / 2) * 2;
   const boxes = [];
   for (const b of input.boxes) {
     if (!b || typeof b !== 'object') return null;
-    const w = clampN(b.w, 0.5, 40, NaN), d = clampN(b.d, 0.5, 40, NaN), h = clampN(b.h, 0.25, 8, NaN);
-    const x = clampN(b.x, -19.5, 19.5, NaN), z = clampN(b.z, -19.5, 19.5, NaN), y = clampN(b.y ?? 0, 0, 8, NaN);
+    const w = clampN(b.w, 0.5, sizeW, NaN), d = clampN(b.d, 0.5, sizeD, NaN), h = clampN(b.h, 0.25, 8, NaN);
+    const x = clampN(b.x, -sizeW / 2 + 0.5, sizeW / 2 - 0.5, NaN), z = clampN(b.z, -sizeD / 2 + 0.5, sizeD / 2 - 0.5, NaN), y = clampN(b.y ?? 0, 0, 8, NaN);
     if ([w, d, h, x, z, y].some(Number.isNaN)) return null;
     const color = Number.isInteger(b.color) ? b.color & 0xffffff : 0x9c7b4f;
     boxes.push({ x, y, z, w, h, d, color });
@@ -81,7 +84,7 @@ export function sanitizeMap(input) {
   const spawns = [];
   for (const sp of input.spawns) {
     if (!sp || typeof sp !== 'object') return null;
-    const x = clampN(sp.x, -19, 19, NaN), z = clampN(sp.z, -19, 19, NaN);
+    const x = clampN(sp.x, -sizeW / 2 + 1, sizeW / 2 - 1, NaN), z = clampN(sp.z, -sizeD / 2 + 1, sizeD / 2 - 1, NaN);
     if (Number.isNaN(x) || Number.isNaN(z)) return null;
     // Spawn height = top of the highest box under the point (0 = floor).
     let y = 0;
@@ -90,11 +93,23 @@ export function sanitizeMap(input) {
     }
     spawns.push({ x, y, z, yaw: Number.isFinite(sp.yaw) ? sp.yaw : Math.atan2(x, z), pitch: 0 });
   }
-  return { name, boxes, spawns };
+  return { name, size: { w: sizeW, d: sizeD }, boxes, spawns };
 }
 
+export function mapSize(map) {
+  return { w: map?.size?.w ?? 40, d: map?.size?.d ?? 40 };
+}
+export function wallDefs(map) {
+  const { w, d } = mapSize(map);
+  return [
+    { x: 0, y: 0, z: -d / 2 - 0.5, w: w + 2, h: 4, d: 1, color: 0x8a8f98 },
+    { x: 0, y: 0, z: d / 2 + 0.5, w: w + 2, h: 4, d: 1, color: 0x8a8f98 },
+    { x: -w / 2 - 0.5, y: 0, z: 0, w: 1, h: 4, d, color: 0x8a8f98 },
+    { x: w / 2 + 0.5, y: 0, z: 0, w: 1, h: 4, d, color: 0x8a8f98 },
+  ];
+}
 export function mapBoxDefs(map) {
-  return [...WALL_DEFS, ...(map?.boxes ?? DEFAULT_MAP.boxes)];
+  return [...wallDefs(map), ...(map?.boxes ?? DEFAULT_MAP.boxes)];
 }
 export function mapBoxes(map) {
   return mapBoxDefs(map).map(boxAabb);

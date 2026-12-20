@@ -64,3 +64,18 @@ test('room carries the map and exposes it in state/list', () => {
   assert.equal(rooms.roomState(plain).map, null);
   assert.equal(rooms.roomState(plain).mapName, '射撃訓練場');
 });
+
+test('variable map size: wide map walls and bounds', async () => {
+  const { wallDefs, mapSize } = await import('../shared/map.js');
+  const m = sanitizeMap({
+    name: '横長', size: { w: 72, d: 24 }, boxes: [],
+    spawns: [{ x: 30, z: 0 }, { x: -30, z: 0 }],
+  });
+  assert.deepEqual(mapSize(m), { w: 72, d: 24 });
+  const walls = wallDefs(m);
+  assert.equal(walls[2].x, -36.5);
+  assert.equal(walls[0].z, -12.5);
+  // Oversize clamps to 80, undersize to 20.
+  const c = sanitizeMap({ name: 'c', size: { w: 999, d: 1 }, boxes: [], spawns: [{ x: 0, z: 0 }, { x: 1, z: 1 }] });
+  assert.deepEqual(c.size, { w: 80, d: 20 });
+});

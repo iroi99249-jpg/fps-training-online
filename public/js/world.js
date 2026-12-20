@@ -1,27 +1,35 @@
 // Builds the arena meshes from the shared map definition. Rendering only;
 // collision boxes come from shared/map.js so client and server agree.
 
-import { ARENA_RADIUS, TARGET_DEFS, mapBoxDefs, mapBoxes } from '/shared/map.js';
+import { ARENA_RADIUS, TARGET_DEFS, mapBoxDefs, mapBoxes, mapSize } from '/shared/map.js';
 
 export function buildWorld(scene) {
   const pickables = [];
 
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(44, 44),
+    new THREE.PlaneGeometry(1, 1),
     new THREE.MeshLambertMaterial({ color: 0x6b7a6b }),
   );
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   pickables.push(floor);
 
-  const grid = new THREE.GridHelper(40, 40, 0x333333, 0x58665a);
-  grid.position.y = 0.01;
-  scene.add(grid);
+  let grid = null;
+  function resizeFloor(map) {
+    const { w, d } = mapSize(map);
+    floor.scale.set(w + 4, d + 4, 1);
+    if (grid) { scene.remove(grid); grid.geometry.dispose(); }
+    grid = new THREE.GridHelper(Math.max(w, d), Math.max(w, d), 0x333333, 0x58665a);
+    grid.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+    grid.position.y = 0.01;
+    scene.add(grid);
+  }
 
   const mapGroup = new THREE.Group();
   scene.add(mapGroup);
   const mapMeshes = [];
   function applyMap(map) {
+    resizeFloor(map);
     for (const m of mapMeshes) {
       mapGroup.remove(m);
       const i = pickables.indexOf(m);

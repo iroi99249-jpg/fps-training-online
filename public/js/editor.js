@@ -22,11 +22,18 @@ export function storeMaps(maps) {
 export function initEditor() {
   const canvas = $('editorCanvas');
   const ctx = canvas.getContext('2d');
-  const S = canvas.width / 40; // px per meter, world -20..20
-  const toPx = (v) => (v + 20) * S;
-  const toWorld = (px) => px / S - 20;
+  // Dynamic scale: fit map size (w x d meters) into the square canvas.
+  let S = canvas.width / 40, ox = 0, oz = 0;
+  function rescale() {
+    const { w, d } = current.size ?? { w: 40, d: 40 };
+    S = canvas.width / Math.max(w, d);
+    ox = (canvas.width - w * S) / 2;
+    oz = (canvas.height - d * S) / 2;
+  }
+  const toPxX = (v) => ox + (v + (current.size?.w ?? 40) / 2) * S;
+  const toPxZ = (v) => oz + (v + (current.size?.d ?? 40) / 2) * S;
 
-  let current = { name: '', boxes: [], spawns: [{ x: 0, z: 15 }, { x: 0, z: -15 }] };
+  let current = { name: '', size: { w: 40, d: 40 }, boxes: [], spawns: [{ x: 0, z: 15 }, { x: 0, z: -15 }] };
   let tool = 'block';
   let color = COLORS[0];
   let drag = null; // {x0,z0,x1,z1}
@@ -60,42 +67,48 @@ export function initEditor() {
   window.__refreshMaps = refreshSelects;
 
   function draw() {
-    ctx.fillStyle = '#22301f';
+    rescale();
+    const { w: MW, d: MD } = current.size ?? { w: 40, d: 40 };
+    ctx.fillStyle = '#141a12';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#22301f';
+    ctx.fillRect(ox, oz, MW * S, MD * S);
     ctx.strokeStyle = 'rgba(255,255,255,.12)';
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 40; i += 2) {
-      ctx.beginPath(); ctx.moveTo(i * S, 0); ctx.lineTo(i * S, canvas.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i * S); ctx.lineTo(canvas.width, i * S); ctx.stroke();
+    for (let i = 0; i <= MW; i += 2) {
+      ctx.beginPath(); ctx.moveTo(ox + i * S, oz); ctx.lineTo(ox + i * S, oz + MD * S); ctx.stroke();
+    }
+    for (let i = 0; i <= MD; i += 2) {
+      ctx.beginPath(); ctx.moveTo(ox, oz + i * S); ctx.lineTo(ox + MW * S, oz + i * S); ctx.stroke();
     }
     ctx.strokeStyle = 'rgba(255,255,255,.35)';
-    ctx.strokeRect(S, S, canvas.width - 2 * S, canvas.height - 2 * S);
+    ctx.strokeRect(ox, oz, MW * S, MD * S);
     for (const b of current.boxes) {
       ctx.fillStyle = '#' + b.color.toString(16).padStart(6, '0');
-      ctx.fillRect(toPx(b.x - b.w / 2), toPx(b.z - b.d / 2), b.w * S, b.d * S);
+      ctx.fillRect(toPxX(b.x - b.w / 2), toPxZ(b.z - b.d / 2), b.w * S, b.d * S);
       ctx.strokeStyle = 'rgba(0,0,0,.5)';
-      ctx.strokeRect(toPx(b.x - b.w / 2), toPx(b.z - b.d / 2), b.w * S, b.d * S);
+      ctx.strokeRect(toPxX(b.x - b.w / 2), toPxZ(b.z - b.d / 2), b.w * S, b.d * S);
       ctx.fillStyle = '#fff';
       ctx.font = '11px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(String(b.h), toPx(b.x), toPx(b.z) + 4);
+      ctx.fillText(String(b.h), toPxX(b.x), toPxZ(b.z) + 4);
     }
     current.spawns.forEach((sp, i) => {
       ctx.fillStyle = '#55d6f5';
-      ctx.beginPath(); ctx.arc(toPx(sp.x), toPx(sp.z), 9, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(toPxX(sp.x), toPxZ(sp.z), 9, 0, 6.29); ctx.fill();
       ctx.fillStyle = '#06222e';
       ctx.font = 'bold 11px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), toPx(sp.x), toPx(sp.z) + 4);
+      ctx.fillText(String(i + 1), toPxX(sp.x), toPxZ(sp.z) + 4);
     });
     if (drag && tool === 'block') {
       const x = Math.min(drag.x0, drag.x1), z = Math.min(drag.z0, drag.z1);
       const w = Math.abs(drag.x1 - drag.x0), d = Math.abs(drag.z1 - drag.z0);
       ctx.fillStyle = 'rgba(85,214,245,.35)';
-      ctx.fillRect(toPx(x), toPx(z), w * S, d * S);
+      ctx.fillRect(toPxX(x), toPxZ(z), w * S, d * S);
     }
     $('edStatus').textContent =
-      `ブロック ${current.boxes.length}個 / スポーン ${current.spawns.length}個` +
+      `${MW}×${MD}m / ブロック ${current.boxes.length}個 / スポーン ${current.spawns.length}個` +
       (current.spawns.length < 2 ? '（スポーンは2個以上必要）' : '');
   }
 
@@ -103,7 +116,11 @@ export function initEditor() {
     const r = canvas.getBoundingClientRect();
     const px = (e.clientX - r.left) * (canvas.width / r.width);
     const py = (e.clientY - r.top) * (canvas.height / r.height);
-    return { x: Math.max(-19, Math.min(19, Math.round(toWorld(px)))), z: Math.max(-19, Math.min(19, Math.round(toWorld(py)))) };
+    const { w: MW, d: MD } = current.size ?? { w: 40, d: 40 };
+    return {
+      x: Math.max(-MW / 2 + 1, Math.min(MW / 2 - 1, Math.round((px - ox) / S - MW / 2))),
+      z: Math.max(-MD / 2 + 1, Math.min(MD / 2 - 1, Math.round((py - oz) / S - MD / 2))),
+    };
   }
   const boxAt = (x, z) => [...current.boxes].reverse().find((b) =>
     Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2);
@@ -176,14 +193,38 @@ export function initEditor() {
   }
   $('edHeight').addEventListener('input', () => { $('edHeightV').textContent = $('edHeight').value + 'm'; });
 
+  function syncSizeInputs() {
+    $('edSizeW').value = current.size?.w ?? 40;
+    $('edSizeD').value = current.size?.d ?? 40;
+    $('edSizeWV').textContent = (current.size?.w ?? 40) + 'm';
+    $('edSizeDV').textContent = (current.size?.d ?? 40) + 'm';
+  }
+  function onSize() {
+    current.size = { w: Number($('edSizeW').value), d: Number($('edSizeD').value) };
+    // Keep everything inside the new bounds.
+    for (const b of current.boxes) {
+      b.x = Math.max(-current.size.w / 2 + 1, Math.min(current.size.w / 2 - 1, b.x));
+      b.z = Math.max(-current.size.d / 2 + 1, Math.min(current.size.d / 2 - 1, b.z));
+    }
+    for (const sp of current.spawns) {
+      sp.x = Math.max(-current.size.w / 2 + 1, Math.min(current.size.w / 2 - 1, sp.x));
+      sp.z = Math.max(-current.size.d / 2 + 1, Math.min(current.size.d / 2 - 1, sp.z));
+    }
+    syncSizeInputs();
+    draw();
+  }
+  $('edSizeW').addEventListener('input', onSize);
+  $('edSizeD').addEventListener('input', onSize);
   $('edNew').addEventListener('click', () => {
-    current = { name: '', boxes: [], spawns: [{ x: 0, z: 15 }, { x: 0, z: -15 }] };
+    current = { name: '', size: { w: 40, d: 40 }, boxes: [], spawns: [{ x: 0, z: 15 }, { x: 0, z: -15 }] };
+    syncSizeInputs();
     $('edName').value = '';
     draw();
   });
   $('edLoadDefault').addEventListener('click', () => {
     current = JSON.parse(JSON.stringify(DEFAULT_MAP));
     $('edName').value = current.name + 'のコピー';
+    syncSizeInputs();
     draw();
   });
   $('edSave').addEventListener('click', () => {
@@ -201,7 +242,9 @@ export function initEditor() {
     const m = loadMaps()[Number($('edSaved').value)];
     if (!m) return;
     current = JSON.parse(JSON.stringify(m));
+    current.size ??= { w: 40, d: 40 };
     $('edName').value = m.name;
+    syncSizeInputs();
     draw();
   });
   $('edDelete').addEventListener('click', () => {
