@@ -844,6 +844,7 @@ net.on('event', ({ event }) => {
   switch (event.type) {
     case 'shot': {
       const mine = event.shooterId === net.you?.id;
+      if (!mine) remotes.flash(event.shooterId);
       for (const end of event.endpoints) {
         addTracer(event.origin, end);
         if (end.kind === 'wall' || end.kind === 'floor') {

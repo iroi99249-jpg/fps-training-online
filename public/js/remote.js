@@ -33,6 +33,37 @@ function nameSprite(name) {
   return sprite;
 }
 
+const MUZZLE_Z = [-0.85, -0.5, -0.8];
+function buildRifle() {
+  const g = new THREE.Group();
+  g.add(
+    box(0.07, 0.11, 0.5, 0x2a2d33, 0, 0.02, -0.4), // receiver
+    box(0.04, 0.04, 0.35, 0x1c1e22, 0, 0.05, -0.72), // barrel
+    box(0.05, 0.16, 0.08, 0x2a2d33, 0, -0.1, -0.42), // magazine
+    box(0.06, 0.09, 0.22, 0x3a3e46, 0, 0, -0.08), // stock
+    box(0.03, 0.07, 0.03, 0x1c1e22, 0, 0.11, -0.55), // sight
+  );
+  return g;
+}
+function buildPistol() {
+  const g = new THREE.Group();
+  g.add(
+    box(0.05, 0.07, 0.28, 0x2a2d33, 0, 0.04, -0.36), // slide
+    box(0.05, 0.14, 0.07, 0x3a3e46, 0, -0.05, -0.26), // grip
+  );
+  return g;
+}
+function buildShotgun() {
+  const g = new THREE.Group();
+  g.add(
+    box(0.08, 0.11, 0.45, 0x2a2d33, 0, 0.02, -0.38), // receiver
+    box(0.06, 0.06, 0.4, 0x1c1e22, 0, 0.06, -0.68), // thick barrel
+    box(0.07, 0.08, 0.18, 0x9c7b4f, 0, -0.02, -0.58), // wooden pump
+    box(0.07, 0.1, 0.22, 0x7b5a3a, 0, -0.01, -0.08), // wooden stock
+  );
+  return g;
+}
+
 function buildAvatar(color, name) {
   const g = new THREE.Group();
   const body = box(0.55, 0.75, 0.32, color, 0, 1.05, 0);
@@ -49,11 +80,19 @@ function buildAvatar(color, name) {
   const aim = new THREE.Group();
   aim.position.set(0.2, 1.35, 0);
   const armR = box(0.16, 0.16, 0.55, color, 0, -0.05, -0.25);
-  const gun = box(0.07, 0.1, 0.55, 0x2a2d33, 0, 0.02, -0.45);
-  aim.add(armR, gun);
+  aim.add(armR);
+  // One model per weapon; visibility follows the snapshot's weapon index.
+  const guns = [buildRifle(), buildPistol(), buildShotgun()];
+  for (const gun of guns) aim.add(gun);
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffc46b }),
+  );
+  flash.visible = false;
+  aim.add(flash);
   const tag = nameSprite(name);
   g.add(body, head, hipL, hipR, armL, aim, tag);
-  return { g, hipL, hipR, armL, aim, tag, walkPhase: 0 };
+  return { g, hipL, hipR, armL, aim, tag, guns, flash, flashT: 0, walkPhase: 0 };
 }
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -78,6 +117,11 @@ export class RemotePlayers {
     this.avatars.clear();
     this.buffer = [];
     this.deadIds.clear();
+  }
+
+  flash(id) {
+    const av = this.avatars.get(id);
+    if (av) av.flashT = 0.05;
   }
 
   hideDead(id) {
@@ -144,7 +188,16 @@ export class RemotePlayers {
       av.g.rotation.y = lerpAngle(pa.yaw, pb.yaw, k);
       const squash = 1 - (pb.crouchAmt ?? 0) * 0.38;
       av.g.scale.set(1, squash, 1);
-      av.aim.rotation.x = lerp(pa.pitch, pb.pitch, k);
+      av.aim.rotation.x = lerp(pa.pitch, pb.pitch, k) + (pb.reloading ? 0.55 : 0);
+      // Reflect the held weapon + ADS centering.
+      const wi = Math.max(0, Math.min(2, pb.weapon ?? 0));
+      av.guns.forEach((gun, i) => { gun.visible = i === wi; });
+      av.aim.position.x = 0.2 - (pb.ads ?? 0) * 0.15;
+      if (av.flashT > 0) {
+        av.flashT -= dt;
+        av.flash.visible = av.flashT > 0;
+        av.flash.position.set(0, 0.05, MUZZLE_Z[wi]);
+      } else av.flash.visible = false;
       av.g.visible = pb.connected && pb.alive && !this.deadIds.has(id);
       // Walk swing from horizontal speed.
       const speed = Math.hypot(pb.vx, pb.vz);
